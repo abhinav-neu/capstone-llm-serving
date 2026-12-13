@@ -1,0 +1,40 @@
+# Local development.
+#
+# DEFAULT (recommended on Apple Silicon): run llama-server natively with Metal,
+# and only the gateway in Docker:
+#   brew install llama.cpp
+#   llama-server --model models/<FILE>.gguf --port 8080 --parallel 4 \
+#     --ctx-size 8192 --metrics --jinja
+#   docker compose up --build
+#
+# FULL (everything in Docker, emulated amd64 on a Mac: VERY slow, use only to
+# check that the containers start):
+#   docker compose --profile full up --build
+#   (then set INFERENCE_URL=http://inference:8080 for the gateway)
+services:
+  gateway:
+    build: ./services/gateway
+    ports:
+      - "8000:8000"
+    environment:
+      INFERENCE_URL: "http://host.docker.internal:8080"
+      INFERENCE_READ_TIMEOUT_S: "60"
+      SAFETY_MODE: "off"
+      ENABLE_THINKING: "false"
+      EMIT_METRICS: "false"
+      EXPOSE_DEBUG: "true"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  inference:
+    profiles: ["full"]
+    build: ./services/inference
+    ports:
+      - "8080:8080"
+    environment:
+      MODEL_PATH: "/models/Qwen3.5-2B-Q4_K_M.gguf"
+      LLAMA_PARALLEL: "2"
+      LLAMA_CTX: "4096"
+      LLAMA_THREADS: "4"
+    volumes:
+      - ./models:/models:ro
