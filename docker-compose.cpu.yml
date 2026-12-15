@@ -1,0 +1,12 @@
+services:
+  gateway:
+    environment:
+      INFERENCE_URL: "http://inference:8080"
+
+  inference:
+    build:
+      args:
+        LLAMA_IMAGE: ghcr.io/ggml-org/llama.cpp:server-b12973
+
+    environment:
+      LLAMA_EXTRA_ARGS: "--n-gpu-layers 0"
