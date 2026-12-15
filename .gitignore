@@ -1,1 +1,13 @@
 models/Qwen3.5-2B-Q4_K_M.gguf
+# AWS CDK generated artifacts
+cdk/cdk.out/
+
+# Python generated artifacts
+__pycache__/
+*.pyc
+
+# Local environments
+.venv/
+
+# Model weights
+*.gguf
