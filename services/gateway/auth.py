@@ -6,6 +6,11 @@ user id is the token's `sub`; any user_id in a request body is ignored.
 
 AUTH_MODE=off (local development only): every caller is the same fixed user, so the UI and
 the API can be run without Cognito.
+
+LOADTEST_ROUTE=on (temporary, for load tests): a request with NO Authorization header is let
+in as the user "loadtest-<X-Loadtest-User>" (or "loadtest-anon"). Each load-test user gets
+its own token bucket and conversations, and cannot see any real user's data. A request that
+does send a token is still verified, so the signed-in app is unaffected.
 """
 import os
 from dataclasses import dataclass
@@ -18,6 +23,8 @@ AUTH_MODE = os.environ.get("AUTH_MODE", "off")
 COGNITO_ISSUER = os.environ.get("COGNITO_ISSUER", "")
 COGNITO_CLIENT_ID = os.environ.get("COGNITO_CLIENT_ID", "")
 LOCAL_USER_ID = os.environ.get("LOCAL_USER_ID", "local-dev-user")
+LOADTEST_OPEN = os.environ.get("LOADTEST_ROUTE", "off").lower() == "on"
+LOADTEST_PREFIX = "loadtest-"
 
 
 @dataclass(frozen=True)
@@ -66,10 +73,20 @@ def _get_verifier() -> CognitoVerifier:
     return _verifier
 
 
-async def current_user(authorization: Optional[str] = Header(default=None)) -> User:
+def _loadtest_user(name: Optional[str]) -> User:
+    cleaned = "".join(c for c in (name or "anon") if c.isalnum() or c in "-_")[:64] or "anon"
+    return User(user_id=LOADTEST_PREFIX + cleaned, username=LOADTEST_PREFIX + cleaned)
+
+
+async def current_user(
+    authorization: Optional[str] = Header(default=None),
+    x_loadtest_user: Optional[str] = Header(default=None),
+) -> User:
     """FastAPI dependency for every authenticated route."""
     if AUTH_MODE == "off":
         return User(user_id=LOCAL_USER_ID, username="local")
+    if LOADTEST_OPEN and not authorization:
+        return _loadtest_user(x_loadtest_user)
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status_code=401, detail="missing bearer token")
     token = authorization.split(" ", 1)[1].strip()

@@ -2,6 +2,8 @@
   "app": "python3 app.py",
   "context": {
     "model_bucket": "info7375-models-abhinavsetty",
-    "model_key": "models/Qwen3.5-2B-Q4_K_M.gguf"
+    "model_key": "models/Qwen3.5-2B-Q4_K_M.gguf",
+    "loadtest_route": "on",
+    "expose_debug": "true"
   }
 }

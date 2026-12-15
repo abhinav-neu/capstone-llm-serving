@@ -1259,7 +1259,7 @@
        },
        {
         "Name": "EXPOSE_DEBUG",
-        "Value": "false"
+        "Value": "true"
        },
        {
         "Name": "REGION",
@@ -1283,7 +1283,7 @@
        },
        {
         "Name": "LOADTEST_ROUTE",
-        "Value": "off"
+        "Value": "on"
        },
        {
         "Name": "AUTH_MODE",
@@ -1345,7 +1345,7 @@
       ],
       "Essential": true,
       "Image": {
-       "Fn::Sub": "527595306379.dkr.ecr.us-east-1.${AWS::URLSuffix}/cdk-hnb659fds-container-assets-527595306379-us-east-1:3084205ba80ff30ced832060c0778e504627f4e8c1bae138fe882fdc35bfb47d"
+       "Fn::Sub": "527595306379.dkr.ecr.us-east-1.${AWS::URLSuffix}/cdk-hnb659fds-container-assets-527595306379-us-east-1:ea22561561c78321eaa92e74a6f8056167b875acdc17bbc7007d5de81fc56544"
       },
       "LogConfiguration": {
        "LogDriver": "awslogs",
@@ -1582,7 +1582,9 @@
    "DependsOn": [
     "GatewayTaskTaskRoleDefaultPolicy567329EB",
     "GatewayTaskTaskRole5C5CF1F8",
-    "PublicAlbPublicListenerGatewayTargetsRule15A118CC"
+    "PublicAlbPublicListenerGatewayTargetsGroup6856FF32",
+    "PublicAlbPublicListenerGatewayTargetsRule15A118CC",
+    "PublicAlbPublicListener8F0EF9A7"
    ],
    "Metadata": {
     "aws:cdk:path": "LlmServingStack/GatewayService/Service"
@@ -1634,31 +1636,21 @@
    "Type": "AWS::EC2::SecurityGroup",
    "Properties": {
     "GroupDescription": "Automatically created Security Group for ELB LlmServingStackPublicAlb02A2D567",
+    "SecurityGroupIngress": [
+     {
+      "CidrIp": "0.0.0.0/0",
+      "Description": "Internet (direct access)",
+      "FromPort": 80,
+      "IpProtocol": "tcp",
+      "ToPort": 80
+     }
+    ],
     "VpcId": {
      "Ref": "Vpc8378EB38"
     }
    },
    "Metadata": {
     "aws:cdk:path": "LlmServingStack/PublicAlb/SecurityGroup/Resource"
-   }
-  },
-  "PublicAlbSecurityGroupfrompl3b927c528094544199": {
-   "Type": "AWS::EC2::SecurityGroupIngress",
-   "Properties": {
-    "Description": "CloudFront origin-facing only",
-    "FromPort": 80,
-    "GroupId": {
-     "Fn::GetAtt": [
-      "PublicAlbSecurityGroup66576C5F",
-      "GroupId"
-     ]
-    },
-    "IpProtocol": "tcp",
-    "SourcePrefixListId": "pl-3b927c52",
-    "ToPort": 80
-   },
-   "Metadata": {
-    "aws:cdk:path": "LlmServingStack/PublicAlb/SecurityGroup/from pl-3b927c52:80"
    }
   },
   "PublicAlbSecurityGrouptoLlmServingStackGatewaySg473AA801800016A2195D": {
@@ -1690,12 +1682,10 @@
    "Properties": {
     "DefaultActions": [
      {
-      "FixedResponseConfig": {
-       "ContentType": "text/plain",
-       "MessageBody": "Forbidden",
-       "StatusCode": "403"
+      "TargetGroupArn": {
+       "Ref": "PublicAlbPublicListenerGatewayTargetsGroup6856FF32"
       },
-      "Type": "fixed-response"
+      "Type": "forward"
      }
     ],
     "LoadBalancerArn": {
@@ -2114,7 +2104,7 @@
      "cdk-hnb659fds-assets-527595306379-us-east-1"
     ],
     "SourceObjectKeys": [
-     "2927112b706baa96d381364fbe81dc93d42ae060416011e460f34db0a8d71269.zip",
+     "12ebd565964f0146bb3d8fdf94a5e2e73d04bbb3cc4545815a0019262d6badb6.zip",
      "0d113b1b596bc1f7ebcb51f360c78e7ffda86f367f3ef9baa7d4cdf383a8f86f.zip"
     ],
     "SourceMarkers": [

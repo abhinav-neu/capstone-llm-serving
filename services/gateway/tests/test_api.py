@@ -139,3 +139,23 @@ def test_missing_token_is_401_when_cognito_auth_is_on(api, monkeypatch):
     monkeypatch.setattr(auth, "AUTH_MODE", "cognito")
     assert api.get("/api/conversations").status_code == 401
     assert api.get("/api/health").status_code == 200
+
+
+def test_loadtest_switch_lets_tokenless_calls_in_as_separate_users(api, monkeypatch):
+    import auth
+    monkeypatch.setattr(auth, "AUTH_MODE", "cognito")
+    monkeypatch.setattr(auth, "LOADTEST_OPEN", True)
+    a = api.post("/api/conversations", json={}, headers={"X-Loadtest-User": "vu-1"})
+    assert a.status_code == 201
+    # Another load-test user cannot see vu-1's chat.
+    assert api.get("/api/conversations/" + a.json()["conversation_id"], headers={"X-Loadtest-User": "vu-2"}).status_code == 404
+    assert len(api.get("/api/conversations", headers={"X-Loadtest-User": "vu-1"}).json()["items"]) == 1
+    # A request that does carry a token is still verified, never treated as load test.
+    from fastapi import HTTPException
+
+    class Rejecting:
+        def verify(self, token):
+            raise HTTPException(status_code=401, detail="invalid token")
+
+    monkeypatch.setattr(auth, "_get_verifier", lambda: Rejecting())
+    assert api.get("/api/conversations", headers={"Authorization": "Bearer not-a-jwt"}).status_code == 401

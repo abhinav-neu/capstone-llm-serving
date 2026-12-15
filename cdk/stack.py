@@ -80,6 +80,8 @@ DEFAULTS = {
     # region's with: aws ec2 describe-managed-prefix-lists --filters
     #   Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing
     "cloudfront_prefix_list_id": "pl-3b927c52",
+    "public_alb_access": "open",      # open = ALB reachable from the internet too (load tests);
+                                      # cloudfront = only CloudFront (prefix list + secret header)
 }
 
 
@@ -290,18 +292,25 @@ class LlmServingStack(Stack):
             internet_facing=True,
             idle_timeout=idle_timeout,
         )
-        # Only CloudFront may reach the public ALB: its origin-facing prefix list at the
-        # security group, and a shared secret header at the listener. Anything else gets 403.
+        # CloudFront reaches the public ALB with a shared secret header. With
+        # public_alb_access=cloudfront, nothing else can: the security group admits only
+        # CloudFront's origin-facing prefix list and requests without the header get 403.
+        # With public_alb_access=open, the ALB also takes direct traffic from the internet
+        # (load tests, scripts); /api/* still requires a Cognito token.
+        alb_open = ctx("public_alb_access") == "open"
         origin_secret = self.node.try_get_context("origin_verify_secret") or hashlib.sha256(
             "{}/{}/{}/origin-verify".format(
                 os.environ.get("CDK_DEFAULT_ACCOUNT", ""), self.stack_name, self.node.addr
             ).encode()
         ).hexdigest()
-        public_alb.connections.allow_from(
-            ec2.Peer.prefix_list(ctx("cloudfront_prefix_list_id")),
-            ec2.Port.tcp(80),
-            "CloudFront origin-facing only",
-        )
+        if alb_open:
+            public_alb.connections.allow_from(ec2.Peer.any_ipv4(), ec2.Port.tcp(80), "Internet (direct access)")
+        else:
+            public_alb.connections.allow_from(
+                ec2.Peer.prefix_list(ctx("cloudfront_prefix_list_id")),
+                ec2.Port.tcp(80),
+                "CloudFront origin-facing only",
+            )
         public_listener = public_alb.add_listener(
             "PublicListener",
             port=80,
@@ -311,7 +320,7 @@ class LlmServingStack(Stack):
                 403, content_type="text/plain", message_body="Forbidden"
             ),
         )
-        public_listener.add_targets(
+        gateway_targets = public_listener.add_targets(
             "GatewayTargets",
             priority=10,
             conditions=[elbv2.ListenerCondition.http_header(ORIGIN_VERIFY_HEADER, [origin_secret])],
@@ -321,6 +330,9 @@ class LlmServingStack(Stack):
             health_check=elbv2.HealthCheck(path="/api/health", interval=Duration.seconds(15)),
             deregistration_delay=Duration.seconds(30),
         )
+        if alb_open:
+            # No conditions: this replaces the listener's default 403 with a forward.
+            public_listener.add_action("DirectAccess", action=elbv2.ListenerAction.forward([gateway_targets]))
 
         # ------------------------------------------------------------------
         # Chat app: front end, sign-in, conversation store, rate limiter

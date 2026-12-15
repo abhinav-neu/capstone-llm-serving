@@ -56,7 +56,7 @@ flowchart TB
   B -- HTTPS --> CF["CloudFront"]
   CF --> S3["S3 site bucket<br/>built SPA + config.json"]
   subgraph VPC["VPC, 2 AZs"]
-    ALB["Public ALB :80<br/>CloudFront prefix list + secret"]
+    ALB["Public ALB :80<br/>internet + CloudFront"]
     GW["Gateway (FastAPI, Fargate)<br/>1. verify Cognito JWT<br/>2. per-user token bucket<br/>3. one stream per user<br/>4. stream SSE, save messages"]
     VK["Valkey Serverless<br/>token buckets, user locks"]
     IALB["Internal ALB :8080"]
@@ -157,7 +157,7 @@ A bucket key expires once it has been idle long enough to refill completely, so 
 | `DELETE /conversations/{id}` | Delete | 204 |
 | `POST /conversations/{id}/messages` | Send a message: trims history, estimates tokens, charges the bucket, takes the user lock, streams | SSE: `delta`, then `done` with token counts, or `error`; 409 one already running; 429 with `Retry-After` |
 
-The SSE events keep the core's shape (`{"type":"delta","text":...}`, then `done` or `error`), so the existing load tests and `measure_throughput.py` still work against `/v1/chat`. `/v1/chat` stays for load tests. It has no sign-in and no limiter, so it is switched off in the deployed stack (`LOADTEST_ROUTE=off`, which returns 404) and only on for local runs. The `/debug/*` routes are switched off (`EXPOSE_DEBUG=false`) on the public path.
+The SSE events keep the core's shape (`{"type":"delta","text":...}`, then `done` or `error`), so the existing load tests and `measure_throughput.py` still work against `/v1/chat`. `/v1/chat` stays for load tests. It has no sign-in and no per-user limiter. `cdk.json` sets `loadtest_route=on` so load tests can call it on the public ALB directly; set it to `off` (the route then returns 404) when the load tests are done. While it is on, `/api/*` calls that send no `Authorization` header are also let in, as the user `loadtest-<X-Loadtest-User>`, so `load-test/load-test-api.yml` can drive the chat API and its per-user token bucket. Calls that do send a token are still verified, and load-test users cannot see real users' chats. `expose_debug=true` opens `/debug/*` for the same period. The `/debug/*` routes are switched off (`EXPOSE_DEBUG=false`) on the public path.
 
 ## AWS infrastructure in CDK
 
@@ -173,7 +173,7 @@ The new resources are four constructs added to the existing `LlmServingStack` in
 **Changes to existing resources**
 
 - **Gateway task:** new environment variables `COGNITO_ISSUER`, `COGNITO_CLIENT_ID`, `CONVERSATIONS_TABLE`, `MESSAGES_TABLE`, `CACHE_ENDPOINT`, `CACHE_NAME`, the limiter SPEC values (`USER_BUCKET_TOKENS`, `USER_REFILL_PER_MIN`, `MAX_OUTPUT_TOKENS`), `SLOT_CTX` (read from `inference_ctx` ÷ `inference_slots`, so prompt trimming cannot drift from the server), and `EXPOSE_DEBUG=false`.
-- **Public ALB:** its security group accepts port 80 only from the CloudFront origin-facing managed prefix list. The listener's default action becomes a fixed 403. A rule forwards to the gateway only when the `X-Origin-Verify` header matches a secret the stack generates and gives to CloudFront.
+- **Public ALB:** `public_alb_access` picks how it can be reached. `open` (the current setting) accepts port 80 from the internet and forwards everything to the gateway, so load-test scripts can call it directly while the app keeps using CloudFront. `cloudfront` locks it down: the security group accepts only the CloudFront origin-facing prefix list, and the listener returns 403 unless the `X-Origin-Verify` header matches a secret the stack gives to CloudFront.
 - **CloudFront origin timeouts:** origin response timeout 60 s and keep-alive 60 s, matching the ALBs' `alb_idle_timeout_s`. With no waiting room, a request that waits in llama-server's own queue past 60 s gets a 504. That 504 count is the signal for adding the waiting room later.
 - **Dashboard:** a new row with 429s from the limiter, 409s, tokens charged a minute, and the actual-to-estimate token ratio.
 - **Outputs:** `AppUrl` (CloudFront), `UserPoolId`, `UserPoolClientId`, `CognitoDomain`.
@@ -198,7 +198,7 @@ The rate limiter keeps any one user from taking more than their share; it does n
 
 ### Security
 
-- Only CloudFront can reach the public ALB (prefix list + secret header), so the ALB's DNS name is no longer a way around the limiter.
+- With `public_alb_access=open`, the ALB's DNS name is reachable directly. `/api/*` still needs a Cognito token and goes through the per-user limiter, but `/v1/chat` (when on) does not. Switch to `cloudfront` and `loadtest_route=off` after load testing.
 - Identity comes from the verified JWT (signature from Cognito's JWKS, `iss`, `token_use = access`, `client_id`, expiry). The `user_id` field in the request body is ignored.
 - Every conversation read and write checks ownership.
 - `/debug/*` is off on the public path.
