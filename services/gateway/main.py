@@ -24,6 +24,7 @@ The API is stateless: the client sends the full conversation each time, the
 same way the real Claude Messages API works. A conversation store is a
 student extension, not part of the core.
 """
+
 import asyncio
 import json
 import os
@@ -38,9 +39,15 @@ from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from auth import AUTH_MODE, User, current_user
-from prompt import MessageTooLong, build_prompt
+from prompt import (
+    MessageTooLong,
+    build_prompt,
+    estimate_tokens,
+    TEMPLATE_RESERVE_TOKENS,
+)
 from ratelimit import LimiterUnavailable, make_limiter
 from store import NotFound, make_store
+from pydantic import BaseModel, Field, field_validator
 
 # ----------------------------------------------------------------------------
 # Configuration (all set by CDK from SPEC values)
@@ -198,11 +205,11 @@ def make_safety_filter(mode: str) -> SafetyFilter:
     raise ValueError("Unknown SAFETY_MODE: {}".format(mode))
 
 
-rate_limiter: RateLimiter = NoopRateLimiter()   # /v1/chat load-test route only
+rate_limiter: RateLimiter = NoopRateLimiter()  # /v1/chat load-test route only
 safety: SafetyFilter = make_safety_filter(SAFETY_MODE)
 client: Optional[httpx.AsyncClient] = None
-token_limiter = None   # per-user token bucket for /api (ratelimit.py), built in lifespan
-store = None           # conversations and messages (store.py), built in lifespan
+token_limiter = None  # per-user token bucket for /api (ratelimit.py), built in lifespan
+store = None  # conversations and messages (store.py), built in lifespan
 
 
 # ----------------------------------------------------------------------------
@@ -276,14 +283,26 @@ app = FastAPI(title="INFO7375 LLM Gateway", lifespan=lifespan)
 # ----------------------------------------------------------------------------
 class Message(BaseModel):
     role: str = Field(pattern="^(user|assistant)$")
-    content: str
+    content: str = Field(min_length=1, max_length=32000)
+
+    @field_validator("content")
+    @classmethod
+    def validate_content(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Message content cannot be blank")
+        return value
 
 
 class ChatRequest(BaseModel):
-    messages: List[Message]
-    max_tokens: int = Field(default=256, ge=1)
+    messages: List[Message] = Field(min_length=1, max_length=128)
+
+    max_tokens: int = Field(
+        default=min(256, MAX_OUTPUT_TOKENS), ge=1, le=MAX_OUTPUT_TOKENS, strict=True
+    )
+
     stream: bool = False
-    user_id: str = "anonymous"
+
+    user_id: str = Field(default="anonymous", min_length=1, max_length=128)
 
 
 class UpstreamError(Exception):
@@ -293,12 +312,55 @@ class UpstreamError(Exception):
         self.message = message
 
 
+def validate_context(req: ChatRequest) -> int:
+    system_tokens = estimate_tokens(SYSTEM_PROMPT)
+
+    message_tokens = sum(estimate_tokens(message.content) for message in req.messages)
+
+    total_tokens = (
+        system_tokens + message_tokens + req.max_tokens + TEMPLATE_RESERVE_TOKENS
+    )
+
+    if total_tokens > SLOT_CTX:
+        raise HTTPException(
+            status_code=413,
+            detail={
+                "error": "context_length_exceeded",
+                "estimated_tokens": total_tokens,
+                "context_limit": SLOT_CTX,
+                "message": "Reduce input length or max_tokens.",
+            },
+        )
+
+    return total_tokens
+
+
+async def settle_request(req, stats, decision, estimated_tokens):
+
+    output_tokens = stats["output_tokens"]
+    prompt_tokens = stats.get("prompt_tokens")
+
+    if prompt_tokens is None:
+        prompt_tokens = estimated_tokens - req.max_tokens
+
+    actual_tokens = prompt_tokens + output_tokens
+
+    if stats["ttft_ms"] is None and output_tokens == 0:
+        actual_tokens = 0
+
+    await safe_settle(req.user_id, decision, actual_tokens)
+
+    emit_metrics(TokensRefunded=max(0, decision.charged - actual_tokens))
+
+
 # ----------------------------------------------------------------------------
 # Core: stream from llama-server
 # ----------------------------------------------------------------------------
 async def generate(req: ChatRequest, stats: dict):
     """The /v1/chat request shape: the client sends the whole conversation."""
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}] + [m.model_dump() for m in req.messages]
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}] + [
+        m.model_dump() for m in req.messages
+    ]
     async for event in generate_messages(messages, req.max_tokens, stats):
         yield event
 
@@ -316,7 +378,9 @@ async def generate_messages(messages: List[dict], max_tokens: int, stats: dict):
         "temperature": 0.7,
         "chat_template_kwargs": {"enable_thinking": ENABLE_THINKING},
     }
-    timeout = httpx.Timeout(connect=2.0, read=INFERENCE_READ_TIMEOUT_S, write=10.0, pool=5.0)
+    timeout = httpx.Timeout(
+        connect=2.0, read=INFERENCE_READ_TIMEOUT_S, write=10.0, pool=5.0
+    )
     start = stats["start"]
     text = ""
     chunk_tokens = 0
@@ -324,7 +388,10 @@ async def generate_messages(messages: List[dict], max_tokens: int, stats: dict):
 
     try:
         async with client.stream(
-            "POST", INFERENCE_URL + "/v1/chat/completions", json=payload, timeout=timeout
+            "POST",
+            INFERENCE_URL + "/v1/chat/completions",
+            json=payload,
+            timeout=timeout,
         ) as resp:
             if resp.status_code != 200:
                 body = (await resp.aread()).decode("utf-8", errors="replace")[:500]
@@ -380,7 +447,9 @@ async def generate_messages(messages: List[dict], max_tokens: int, stats: dict):
     except httpx.TimeoutException as exc:
         raise UpstreamError(504, "inference timeout: {}".format(type(exc).__name__))
     finally:
-        stats["output_tokens"] = exact_tokens if exact_tokens is not None else chunk_tokens
+        stats["output_tokens"] = (
+            exact_tokens if exact_tokens is not None else chunk_tokens
+        )
 
 
 def new_stats(user_id: str, stream: bool) -> dict:
@@ -439,10 +508,7 @@ async def chat(req: ChatRequest):
     # Load-test route: no sign-in, so it is closed unless the deploy turns it on.
     if not LOADTEST_ROUTE:
         raise HTTPException(status_code=404)
-    # 1. Rate limit (hook)
-    rejection = await rate_limiter.check(req)
-    if rejection is not None:
-        return rejection
+    estimated_tokens = validate_context(req)
 
     # 2. Input safety
     reason = safety.check_input([m.model_dump() for m in req.messages])
@@ -451,11 +517,38 @@ async def chat(req: ChatRequest):
         log(event="safety_block", stage="input", user_id=req.user_id, reason=reason)
         return JSONResponse({"error": "blocked", "reason": reason}, status_code=400)
 
+    # Acquire token budget and per-user lock
+    try:
+        decision = await token_limiter.acquire(req.user_id, estimated_tokens)
+
+    except LimiterUnavailable:
+        return JSONResponse({"error": "rate_limiter_unavailable"}, status_code=503)
+
+    if not decision.allowed:
+
+        if decision.reason == "busy":
+            emit_metrics(ConcurrentRejected=1)
+
+            return JSONResponse(
+                {"error": "busy", "detail": "Another request is already processing"},
+                status_code=409,
+            )
+
+        emit_metrics(RateLimited=1)
+
+        return JSONResponse(
+            {"error": "rate_limited", "retry_after_s": decision.retry_after_s},
+            status_code=429,
+            headers={"Retry-After": str(decision.retry_after_s)},
+        )
+
+    emit_metrics(TokensCharged=decision.charged)
     stats = new_stats(req.user_id, req.stream)
 
     if req.stream:
         return StreamingResponse(
-            stream_events(req, stats), media_type="text/event-stream"
+            stream_events(req, stats, decision, estimated_tokens),
+            media_type="text/event-stream",
         )
 
     # Non-streaming: collect everything, then answer. Note that NO bytes reach
@@ -472,7 +565,11 @@ async def chat(req: ChatRequest):
     except UpstreamError as exc:
         status = exc.status
         finish_metrics(stats, status)
-        return JSONResponse({"error": "upstream", "detail": exc.message}, status_code=status)
+        return JSONResponse(
+            {"error": "upstream", "detail": exc.message}, status_code=status
+        )
+    finally:
+        await asyncio.shield(settle_request(req, stats, decision, estimated_tokens))
 
     if blocked:
         emit_metrics(SafetyBlocks=1)
@@ -498,7 +595,7 @@ def sse(obj: dict) -> str:
     return "data: {}\n\n".format(json.dumps(obj))
 
 
-async def stream_events(req: ChatRequest, stats: dict):
+async def stream_events(req, stats, decision, estimated_tokens):
     status = 200
     try:
         async for kind, value in generate(req, stats):
@@ -508,14 +605,28 @@ async def stream_events(req: ChatRequest, stats: dict):
                 # The tokens before this point were ALREADY sent to the client.
                 # Streaming and output filtering pull in opposite directions.
                 emit_metrics(SafetyBlocks=1)
-                log(event="safety_block", stage="output_stream", user_id=req.user_id, reason=value)
+                log(
+                    event="safety_block",
+                    stage="output_stream",
+                    user_id=req.user_id,
+                    reason=value,
+                )
                 yield sse({"type": "error", "error": "blocked", "reason": value})
                 return
     except UpstreamError as exc:
         status = exc.status
-        yield sse({"type": "error", "error": "upstream", "status": exc.status, "detail": exc.message})
+        yield sse(
+            {
+                "type": "error",
+                "error": "upstream",
+                "status": exc.status,
+                "detail": exc.message,
+            }
+        )
+        return
     finally:
         finish_metrics(stats, status)
+        await asyncio.shield(settle_request(req, stats, decision, estimated_tokens))
     yield sse({"type": "done", **public_stats(stats)})
 
 
@@ -566,7 +677,9 @@ class SendMessageRequest(BaseModel):
 
 
 @api.get("/conversations")
-async def list_conversations(cursor: Optional[str] = None, user: User = Depends(current_user)):
+async def list_conversations(
+    cursor: Optional[str] = None, user: User = Depends(current_user)
+):
     items, next_cursor = await store.list_conversations(user.user_id, cursor)
     return {"items": items, "next_cursor": next_cursor}
 
@@ -583,11 +696,16 @@ async def get_conversation(conversation_id: str, user: User = Depends(current_us
         messages = await store.list_messages(user.user_id, conversation_id)
     except NotFound:
         raise HTTPException(status_code=404, detail="conversation not found")
-    return {"conversation": conversation, "messages": [public_message(m) for m in messages]}
+    return {
+        "conversation": conversation,
+        "messages": [public_message(m) for m in messages],
+    }
 
 
 @api.patch("/conversations/{conversation_id}")
-async def rename_conversation(conversation_id: str, body: RenameRequest, user: User = Depends(current_user)):
+async def rename_conversation(
+    conversation_id: str, body: RenameRequest, user: User = Depends(current_user)
+):
     try:
         return await store.rename(user.user_id, conversation_id, body.title.strip())
     except NotFound:
@@ -617,7 +735,9 @@ def public_message(m: dict) -> dict:
 
 
 @api.post("/conversations/{conversation_id}/messages")
-async def send_message(conversation_id: str, body: SendMessageRequest, user: User = Depends(current_user)):
+async def send_message(
+    conversation_id: str, body: SendMessageRequest, user: User = Depends(current_user)
+):
     """Send one message and stream the answer (SSE). docs/DESIGN.md, "The send path"."""
     try:
         history = await store.list_messages(user.user_id, conversation_id)
@@ -631,39 +751,70 @@ async def send_message(conversation_id: str, body: SendMessageRequest, user: Use
         return JSONResponse({"error": "blocked", "reason": reason}, status_code=400)
 
     # Rebuild the prompt from stored history, trimmed to one slot's context.
-    past = [{"role": m["role"], "content": m["content"]}
-            for m in history if m.get("content") and m.get("status") != "blocked"]
+    past = [
+        {"role": m["role"], "content": m["content"]}
+        for m in history
+        if m.get("content") and m.get("status") != "blocked"
+    ]
     try:
-        prompt = build_prompt(SYSTEM_PROMPT, past, body.content,
-                              min(body.max_tokens, MAX_OUTPUT_TOKENS), SLOT_CTX)
+        prompt = build_prompt(
+            SYSTEM_PROMPT,
+            past,
+            body.content,
+            min(body.max_tokens, MAX_OUTPUT_TOKENS),
+            SLOT_CTX,
+        )
     except MessageTooLong:
-        return JSONResponse({"error": "too_long", "detail": "message does not fit the model's context"},
-                            status_code=413)
+        return JSONResponse(
+            {"error": "too_long", "detail": "message does not fit the model's context"},
+            status_code=413,
+        )
 
     # Charge the estimated cost (input estimate + max_tokens) and take the one-stream lock.
     try:
         decision = await token_limiter.acquire(user.user_id, prompt.cost)
     except LimiterUnavailable as exc:
         log(event="limiter_unavailable", user_id=user.user_id, error=str(exc)[:200])
-        return JSONResponse({"error": "unavailable", "detail": "rate limiter unavailable"}, status_code=503)
+        return JSONResponse(
+            {"error": "unavailable", "detail": "rate limiter unavailable"},
+            status_code=503,
+        )
     if not decision.allowed:
         if decision.reason == "busy":
             emit_metrics(ConcurrentRejected=1)
-            return JSONResponse({"error": "busy", "detail": "an answer is already streaming"}, status_code=409)
+            return JSONResponse(
+                {"error": "busy", "detail": "an answer is already streaming"},
+                status_code=409,
+            )
         emit_metrics(RateLimited=1)
-        log(event="rate_limited", user_id=user.user_id, cost=prompt.cost, retry_after_s=decision.retry_after_s)
+        log(
+            event="rate_limited",
+            user_id=user.user_id,
+            cost=prompt.cost,
+            retry_after_s=decision.retry_after_s,
+        )
         return JSONResponse(
-            {"error": "rate_limited", "retry_after_s": decision.retry_after_s, "cost": prompt.cost},
+            {
+                "error": "rate_limited",
+                "retry_after_s": decision.retry_after_s,
+                "cost": prompt.cost,
+            },
             status_code=429,
             headers={"Retry-After": str(decision.retry_after_s)},
         )
     emit_metrics(TokensCharged=decision.charged)
 
     try:
-        user_msg = await store.append_message(user.user_id, conversation_id, {
-            "role": "user", "content": body.content, "status": "complete",
-            "input_tokens": prompt.input_tokens_est,
-        })
+        user_msg = await store.append_message(
+            user.user_id,
+            conversation_id,
+            {
+                "role": "user",
+                "content": body.content,
+                "status": "complete",
+                "input_tokens": prompt.input_tokens_est,
+            },
+        )
     except Exception:
         await safe_settle(user.user_id, decision, 0)
         raise
@@ -677,20 +828,24 @@ async def send_message(conversation_id: str, body: SendMessageRequest, user: Use
     )
 
 
-async def chat_stream(user: User, conversation_id: str, prompt, decision, user_msg: dict, stats: dict):
+async def chat_stream(
+    user: User, conversation_id: str, prompt, decision, user_msg: dict, stats: dict
+):
     parts: List[str] = []
     state = {"status": "complete", "http_status": 200}
     error_event = None
     last_renew = time.time()
     try:
-        yield sse({
-            "type": "start",
-            "user_message": public_message(user_msg),
-            "input_tokens_est": prompt.input_tokens_est,
-            "max_tokens": prompt.max_tokens,
-            "history_dropped": prompt.dropped,
-            "tokens_left": round(decision.tokens_left),
-        })
+        yield sse(
+            {
+                "type": "start",
+                "user_message": public_message(user_msg),
+                "input_tokens_est": prompt.input_tokens_est,
+                "max_tokens": prompt.max_tokens,
+                "history_dropped": prompt.dropped,
+                "tokens_left": round(decision.tokens_left),
+            }
+        )
         events = generate_messages(prompt.messages, prompt.max_tokens, stats)
         try:
             async for kind, value in events:
@@ -700,7 +855,12 @@ async def chat_stream(user: User, conversation_id: str, prompt, decision, user_m
                 elif kind == "blocked":
                     state["status"] = "blocked"
                     emit_metrics(SafetyBlocks=1)
-                    log(event="safety_block", stage="output_stream", user_id=user.user_id, reason=value)
+                    log(
+                        event="safety_block",
+                        stage="output_stream",
+                        user_id=user.user_id,
+                        reason=value,
+                    )
                     error_event = {"type": "error", "error": "blocked", "reason": value}
                     break
                 if time.time() - last_renew > LOCK_RENEW_S:
@@ -710,22 +870,34 @@ async def chat_stream(user: User, conversation_id: str, prompt, decision, user_m
             await events.aclose()  # closes the upstream stream, which frees the llama-server slot
     except UpstreamError as exc:
         state.update(status="error", http_status=exc.status)
-        error_event = {"type": "error", "error": "upstream", "status": exc.status, "detail": exc.message}
+        error_event = {
+            "type": "error",
+            "error": "upstream",
+            "status": exc.status,
+            "detail": exc.message,
+        }
+        
     except BaseException:
         # The client went away (Stop, closed tab): keep what was generated, marked stopped.
         state["status"] = "stopped"
-        await asyncio.shield(finish_turn(user, conversation_id, prompt, decision, parts, stats, state))
+        await asyncio.shield(
+            finish_turn(user, conversation_id, prompt, decision, parts, stats, state)
+        )
         raise
 
     # Save the answer and settle the bucket BEFORE the done event, so a finished answer is
     # always stored.
-    assistant = await asyncio.shield(finish_turn(user, conversation_id, prompt, decision, parts, stats, state))
+    assistant = await asyncio.shield(
+        finish_turn(user, conversation_id, prompt, decision, parts, stats, state)
+    )
     if error_event:
         yield sse(error_event)
     yield sse({"type": "done", "assistant_message": assistant, **public_stats(stats)})
 
 
-async def finish_turn(user, conversation_id, prompt, decision, parts, stats, state) -> Optional[dict]:
+async def finish_turn(
+    user, conversation_id, prompt, decision, parts, stats, state
+) -> Optional[dict]:
     """Runs exactly once per stream, however it ended: store, settle, metrics."""
     if stats.get("_finished"):
         return None
@@ -743,14 +915,31 @@ async def finish_turn(user, conversation_id, prompt, decision, parts, stats, sta
         content = "I can't share that."
     assistant = None
     try:
-        assistant = public_message(await store.append_message(user.user_id, conversation_id, {
-            "role": "assistant", "content": content, "status": status,
-            "input_tokens": stats.get("prompt_tokens"), "output_tokens": output,
-            "ttft_ms": round(stats["ttft_ms"], 1) if stats["ttft_ms"] is not None else None,
-        }))
+        assistant = public_message(
+            await store.append_message(
+                user.user_id,
+                conversation_id,
+                {
+                    "role": "assistant",
+                    "content": content,
+                    "status": status,
+                    "input_tokens": stats.get("prompt_tokens"),
+                    "output_tokens": output,
+                    "ttft_ms": (
+                        round(stats["ttft_ms"], 1)
+                        if stats["ttft_ms"] is not None
+                        else None
+                    ),
+                },
+            )
+        )
     except Exception as exc:
-        log(event="store_failed", user_id=user.user_id, conversation_id=conversation_id,
-            error="{}: {}".format(type(exc).__name__, str(exc)[:200]))
+        log(
+            event="store_failed",
+            user_id=user.user_id,
+            conversation_id=conversation_id,
+            error="{}: {}".format(type(exc).__name__, str(exc)[:200]),
+        )
 
     await safe_settle(user.user_id, decision, actual)
     metrics = {"TokensRefunded": max(0, decision.charged - actual)}
@@ -758,8 +947,15 @@ async def finish_turn(user, conversation_id, prompt, decision, parts, stats, sta
         metrics["TokenEstimateRatio"] = actual / decision.charged
     emit_metrics(**metrics)
     finish_metrics(stats, state["http_status"] if status != "stopped" else 499)
-    log(event="turn_complete", user_id=user.user_id, conversation_id=conversation_id, status=status,
-        charged=decision.charged, actual_tokens=actual, history_dropped=prompt.dropped)
+    log(
+        event="turn_complete",
+        user_id=user.user_id,
+        conversation_id=conversation_id,
+        status=status,
+        charged=decision.charged,
+        actual_tokens=actual,
+        history_dropped=prompt.dropped,
+    )
     return assistant
 
 
