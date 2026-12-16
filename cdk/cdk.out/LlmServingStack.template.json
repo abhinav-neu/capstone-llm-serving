@@ -1284,7 +1284,7 @@
        },
        {
         "Name": "SAFETY_MODE",
-        "Value": "off"
+        "Value": "input_output"
        },
        {
         "Name": "ENABLE_THINKING",
@@ -1311,12 +1311,16 @@
         "Value": "512"
        },
        {
+        "Name": "HISTORY_MSG_TOKENS",
+        "Value": "100"
+       },
+       {
         "Name": "USER_BUCKET_TOKENS",
-        "Value": "6000"
+        "Value": "1200"
        },
        {
         "Name": "USER_REFILL_PER_MIN",
-        "Value": "3000"
+        "Value": "200"
        },
        {
         "Name": "LOADTEST_ROUTE",
@@ -1403,7 +1407,7 @@
       ],
       "Essential": true,
       "Image": {
-       "Fn::Sub": "527595306379.dkr.ecr.us-east-1.${AWS::URLSuffix}/cdk-hnb659fds-container-assets-527595306379-us-east-1:639256d40d53f9428ca9f53aab963f2252774874554db594b893e22848e41d19"
+       "Fn::Sub": "527595306379.dkr.ecr.us-east-1.${AWS::URLSuffix}/cdk-hnb659fds-container-assets-527595306379-us-east-1:baf032a35452010e3b4355db77b3a39ebac87c34b0d14c2efdf121f7fa1b2ab2"
       },
       "LogConfiguration": {
        "LogDriver": "awslogs",
@@ -2162,7 +2166,7 @@
      "cdk-hnb659fds-assets-527595306379-us-east-1"
     ],
     "SourceObjectKeys": [
-     "f86eb0e2130985c8daa1dfaac46f0f98ea290ef628a5187e7fba5dfd83c04d48.zip",
+     "a60a3ad328cc6c85ef1a275e12f7391ef38392dee059642a6eaa5ffe86ab5dbd.zip",
      "0d113b1b596bc1f7ebcb51f360c78e7ffda86f367f3ef9baa7d4cdf383a8f86f.zip"
     ],
     "SourceMarkers": [

@@ -104,6 +104,8 @@ class Decision:
     tokens_left: float = 0.0
     lock_token: str = ""
     charged: int = 0
+    cost: int = 0                    # what this request needed (after the capacity cap)
+    tokens_available: float = 0.0    # balance when a rate_limited request was refused
 
 
 def _keys(user_id: str):
@@ -137,8 +139,24 @@ class TokenBucketLimiter:
             return Decision(allowed=False, reason="busy")
         if status == 1:
             wait_ms = float(value)
-            return Decision(allowed=False, reason="rate_limited", retry_after_s=max(1, int(-(-wait_ms // 1000))))
-        return Decision(allowed=True, tokens_left=float(value), lock_token=lock_token, charged=cost)
+            return Decision(allowed=False, reason="rate_limited", retry_after_s=max(1, int(-(-wait_ms // 1000))),
+                            cost=cost, tokens_available=max(0.0, cost - wait_ms * self.rate_per_ms))
+        return Decision(allowed=True, tokens_left=float(value), lock_token=lock_token, charged=cost, cost=cost)
+
+    @property
+    def refill_per_min(self) -> float:
+        return self.rate_per_ms * 60_000.0
+
+    async def peek(self, user_id: str) -> float:
+        """Current balance without charging anything (read-only, for the UI's budget meter)."""
+        try:
+            tokens, updated = await self.client.hmget(_keys(user_id)[0], "tokens", "updated_ms")
+        except (aioredis.RedisError, OSError) as exc:
+            raise LimiterUnavailable(str(exc)) from exc
+        if tokens is None or updated is None:
+            return float(self.capacity)
+        elapsed = max(0, self._now_ms() - float(updated))
+        return min(float(self.capacity), float(tokens) + elapsed * self.rate_per_ms)
 
     async def settle(self, user_id: str, decision: Decision, actual_tokens: int) -> float:
         delta = decision.charged - int(actual_tokens)
@@ -200,8 +218,8 @@ def _elasticache_client():
 
 
 def make_limiter():
-    capacity = int(os.environ.get("USER_BUCKET_TOKENS", "6000"))
-    refill = float(os.environ.get("USER_REFILL_PER_MIN", "3000"))
+    capacity = int(os.environ.get("USER_BUCKET_TOKENS", "1200"))
+    refill = float(os.environ.get("USER_REFILL_PER_MIN", "200"))
     if os.environ.get("CACHE_ENDPOINT"):
         return TokenBucketLimiter(_elasticache_client(), capacity, refill), "elasticache"
     if os.environ.get("REDIS_URL"):

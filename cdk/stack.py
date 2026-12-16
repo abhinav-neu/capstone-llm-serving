@@ -66,15 +66,16 @@ DEFAULTS = {
     "gateway_memory": "1024",         # SPEC
     "gateway_count": "1",             # SPEC
     "inference_read_timeout_s": "60", # SPEC: max silence between upstream chunks
-    "safety_mode": "off",             # SPEC: off | input | input_output
+    "safety_mode": "input_output",    # SPEC: off | input | output | input_output (output = streaming leak guard)
     "enable_thinking": "false",       # SPEC: Qwen3.5 thinking mode (Break bonus)
     # Network / lifecycle
     "alb_idle_timeout_s": "60",       # SPEC: applies to BOTH ALBs
     "health_grace_s": "240",          # SPEC: seconds before ECS trusts health checks
     # Chat app (docs/DESIGN.md)
-    "user_bucket_tokens": "6000",     # SPEC: per-user token bucket capacity
-    "user_refill_per_min": "3000",    # SPEC: per-user refill, tokens per minute
+    "user_bucket_tokens": "1200",     # per-user token bucket capacity (small, for the demo)
+    "user_refill_per_min": "200",     # per-user refill, tokens per minute
     "max_output_tokens": "512",       # SPEC: server-side cap on max_tokens
+    "history_msg_tokens": "100",      # each past message is sent back as its first N tokens
     "loadtest_route": "off",          # SPEC: on = /v1/chat open for load tests (user_id from body)
     "expose_debug": "false",          # SPEC: /debug/* on the public path
     "cache_name": "llm-ratelimit",    # ElastiCache Serverless cache name
@@ -265,6 +266,7 @@ class LlmServingStack(Stack):
                 # Prompt trimming uses one slot's context, so it cannot drift from llama-server.
                 "SLOT_CTX": str(ctx_int("inference_ctx") // ctx_int("inference_slots")),
                 "MAX_OUTPUT_TOKENS": ctx("max_output_tokens"),
+                "HISTORY_MSG_TOKENS": ctx("history_msg_tokens"),
                 "USER_BUCKET_TOKENS": ctx("user_bucket_tokens"),
                 "USER_REFILL_PER_MIN": ctx("user_refill_per_min"),
                 "LOADTEST_ROUTE": ctx("loadtest_route"),

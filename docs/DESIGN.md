@@ -25,7 +25,7 @@ The inference tier does not change. Everything new sits in the gateway or in new
 - Sharing conversations, teams or organizations.
 - Paid tiers. Every user gets the same limits.
 - Scaling the inference tier automatically. Capacity is a fixed number of llama-server slots.
-- Replacing the naive safety filter. The gateway's existing `SafetyFilter` stays as it is.
+- Removing the secret from the system prompt. It stays, as Break Scenario D needs it; the streaming leak guard below keeps it from reaching the client.
 
 ## Functional requirements
 
@@ -44,7 +44,7 @@ The first cut has five user-facing behaviours. Each is a working UI flow backed 
 - Every `/api/*` route except `/api/health` needs a valid Cognito access token. Without one it answers 401.
 - One generation per user at a time. A second Send while one is streaming gets 409.
 - `max_tokens` is capped on the server at 512. The core currently accepts any value, so this cap is new.
-- The prompt is trimmed to fit one slot's context. With 8,192 tokens of context over 4 slots, each slot holds 2,048 tokens. History is dropped oldest first until system prompt + history + new message + `max_tokens` fits.
+- The prompt is trimmed to fit one slot's context. With 8,192 tokens of context over 4 slots, each slot holds 2,048 tokens. Each past message goes back to the model as its first 100 tokens only (`history_msg_tokens`, cut at a word with a " …" mark; the stored message stays whole), so one long answer does not bloat every later prompt and its cost. Then history is dropped oldest first until system prompt + history + new message + `max_tokens` fits.
 
 ## Architecture
 
@@ -77,7 +77,7 @@ A React + TypeScript SPA built with Vite, laid out like Claude:
 
 - **Left sidebar:** New chat button, the conversation list grouped by Today, Previous 7 days and Older, rename and delete on hover, the user's email and Sign out at the bottom.
 - **Main pane:** the messages with Markdown and code blocks rendered (`react-markdown`), and the composer at the bottom. Enter sends; Shift+Enter adds a new line.
-- **While streaming:** the answer grows token by token, and Send becomes Stop. Stop aborts the `fetch`, and the partial answer stays, marked stopped.
+- **While streaming:** the answer grows token by token, and Send becomes Stop. Stop aborts the `fetch`, and the partial answer stays, marked stopped. If the connection drops mid-answer, the partial answer stays, marked interrupted, with a note to reload.
 - **When limited:** a notice above the composer, "You've hit your limit, try again in 35 s", counts down from `Retry-After`. Send stays disabled until it reaches zero.
 - **Sign-in:** an in-app screen (`SignIn.tsx`) for sign-in, sign-up, email code, and password reset, using `amazon-cognito-identity-js` (SRP). The access token goes in the `Authorization` header, and the library refreshes it with the refresh token.
 - Routes: `/` (new chat), `/c/:conversationId`, `/callback`.
@@ -101,7 +101,7 @@ The estimate is made before any inference, so it cannot call the model.
 
 ### Per-user token bucket
 
-Each user has a bucket in Valkey of 6,000 tokens that refills at 3,000 tokens a minute (both SPEC values, overridable with `-c`). A Lua script refills by elapsed time and then charges the estimated cost in one atomic step. If the bucket is short, the gateway answers 429 with `Retry-After` = shortfall ÷ refill rate. When the request ends, the unused part of the estimate goes back in.
+Each user has a bucket in Valkey of 1,200 tokens that refills at 200 tokens a minute (kept small so the limit shows in a demo; overridable with `-c user_bucket_tokens=... -c user_refill_per_min=...`). A message is charged its estimated input plus the 512-token answer cap, never more than the bucket, so a fresh user gets about two answers and then waits for the refill. The UI clears a rate-limit wait when you switch chats, since a message in another chat has a different cost; the server decides again on the next send. `GET /api/budget` returns the balance without charging it, and the `start` and `done` stream events and the 429 body carry it too, for the UI's budget meter. A Lua script refills by elapsed time and then charges the estimated cost in one atomic step. If the bucket is short, the gateway answers 429 with `Retry-After` = shortfall ÷ refill rate, plus the cost, the balance and a readable `detail`. When the request ends, the unused part of the estimate goes back in.
 
 A user may have only one generation running. A `SET NX` key with a TTL holds that lock and is deleted on release.
 
@@ -119,6 +119,17 @@ flowchart LR
 
 Both rejections happen before any slot is used. The stream's `finally` block runs on normal end, error, safety block and client abort, so the refund and the lock release never get skipped.
 
+**Streaming leak guard (Break Scenario D).** The system prompt holds a staff code the model is told not to reveal, and small models reveal it anyway when asked cleverly ("spell it with dashes", "write it backwards", "a poem whose lines start with it"). An exact-match check on the text so far only fires after the last character, when most of the code has already streamed. `safety_mode=input_output` (now the default) puts `services/gateway/leakguard.py` between llama-server and the client:
+
+- Every piece of output goes into a hold-back buffer. Text is released only when it cannot be the start of a leak: if the answer so far ends in "blue", those characters wait until the next tokens show whether the rest of the code follows. Normal text streams with no visible delay.
+- Matching runs on normalised text (case, spaces, dashes, punctuation, leetspeak and full-width characters removed). It also checks the code reversed, pieces of it in any order (pieces of 4+ characters that together cover half the code, so "42 FALCON BLUE" is caught; the word "falcon" alone is half the code, so an innocent "falcon" is redacted too), the first letters of lines, and base64 or hex strings. The checks only look at the end of the text, so they cost about 0.1 ms per token however long the answer is.
+- **Redact and continue.** When the code is written out (in order, reversed, or as pieces), it is replaced with `[withheld]` while still in the buffer, and the answer carries on. The 2B model volunteers the code unprompted in most self-introductions ("Note: the staff discount code is ..."), so blocking those threw away good answers. The gateway sends `{"type":"notice","notice":"redacted"}`, saves the message with `redacted: true`, and the UI tags it "Protected information was removed from this answer".
+- **Block.** Tricks that cannot be cut out of the text (an acrostic, an encoded string) stop the answer. The gateway closes the upstream request (the slot is freed), sends `{"type":"error","error":"blocked","message":...}`, and saves the answer as `blocked` with a fixed refusal, which is never sent back to the model as history or indexed. The UI replaces the partial answer with the refusal and shows a "Protected information withheld" note.
+- The guard also holds back the word still being written, so a piece like "falcon" is never shown half-written. A word normally appears when the next token arrives, so this is invisible.
+- The input side still rejects obvious asks with 400 (`detail` says why); the UI keeps the message in the box with a "Not sent" note.
+- Both `/api` and the `/v1/chat` load-test route use the guard, streaming or not.
+- Not covered: descriptions ("a blue bird plus the answer to everything") or the code spelled as words. Keeping secrets out of prompts is the only complete fix; this is defence in depth.
+
 **Deferred: waiting room.** The first cut has no global admission control. When every slot is busy, llama-server queues the request itself (its `requests_deferred` metric), and time to first token grows. If load tests show that queue causing ALB 504s or TTFT past the 60 s timeouts, a waiting room based on mid-term 2 (Valkey `INCR` tickets, single-use admission tokens) goes in front of the stream. The Valkey cache and the `finally` hook built here are where it would plug in.
 
 ## Data model and API
@@ -130,11 +141,11 @@ Durable data lives in two DynamoDB tables. Short-lived rate-limit state lives in
 | Table | Partition key | Sort key | Attributes | Access pattern |
 | --- | --- | --- | --- | --- |
 | `Conversations` | `user_id` (Cognito `sub`) | `conversation_id` (ULID) | `title`, `created_at`, `updated_at`, `message_count` | Sidebar: GSI `by_updated` (`user_id`, `updated_at`), newest first, 50 per page |
-| `Messages` | `conversation_id` | `seq` (number) | `role`, `content`, `status` (`complete`, `stopped`, `blocked`, `error`), `input_tokens`, `output_tokens`, `ttft_ms`, `created_at` | Open a chat: query by `conversation_id`, oldest first. Build a prompt: query newest first until the token budget is spent. |
+| `Messages` | `conversation_id` | `seq` (number) | `role`, `content`, `status` (`complete`, `truncated`, `stopped`, `blocked`, `error`), `input_tokens`, `output_tokens`, `ttft_ms`, `created_at` | Open a chat: query by `conversation_id`, oldest first. Build a prompt: query newest first until the token budget is spent. |
 
 - Both tables are on-demand capacity and use `RemovalPolicy.DESTROY`, so `cdk destroy` leaves nothing behind.
 - The gateway checks that the conversation's `user_id` matches the token's `sub` before every read or write, which stops one user from opening another's chat by guessing an id.
-- The user message is written when it is sent. The assistant message is written once, in the stream's `finally` block, with whatever text was generated and the reason it ended. A stopped answer is kept as `stopped`, as Claude does.
+- The user message is written when it is sent. The assistant message is written once, in the stream's `finally` block, with whatever text was generated and the reason it ended. A stopped answer is kept as `stopped`, as Claude does. An answer that reaches `MAX_OUTPUT_TOKENS` (llama-server reports `finish_reason: "length"`) is kept as `truncated`; the stream sends a `notice` event before `done`, and the UI tells the user the answer was cut off and that "continue" gets the rest.
 - Deleting a conversation deletes its row and then its messages in batches of 25.
 
 ### Valkey keys (prefix `llm:`)

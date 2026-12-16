@@ -19,22 +19,33 @@ export interface SearchHit {
   match: { kind: "conversation" | "message" | null; role: "user" | "assistant" | null; seq: number | null };
 }
 
-export type MessageStatus = "complete" | "stopped" | "blocked" | "error" | "streaming";
+/** The user's token bucket, as the gateway reports it (GET /budget, stream events, 429 body). */
+export interface Budget {
+  tokens_left: number;
+  capacity: number;
+  refill_per_min: number;
+  max_output_tokens: number;
+}
+
+export type MessageStatus = "complete" | "truncated" | "stopped" | "blocked" | "error" | "streaming";
 
 export interface Message {
   seq: number | null;
   role: "user" | "assistant";
   content: string;
   status: MessageStatus;
+  redacted?: boolean; // the safety filter cut protected text out; the rest of the answer stands
   output_tokens?: number | null;
   ttft_ms?: number | null;
 }
 
 export type StreamEvent =
-  | { type: "start"; user_message: Message; input_tokens_est: number; max_tokens: number; tokens_left: number; history_dropped: number }
+  | { type: "start"; user_message: Message; input_tokens_est: number; max_tokens: number; tokens_left: number; history_dropped: number; budget?: Budget | null }
   | { type: "delta"; text: string }
-  | { type: "error"; error: string; reason?: string; detail?: string; status?: number }
-  | { type: "done"; assistant_message: Message | null; output_tokens: number; ttft_ms: number | null; tokens_per_second: number | null };
+  | { type: "error"; error: string; reason?: string; detail?: string; message?: string; status?: number }
+  | { type: "notice"; notice: "max_tokens"; max_tokens: number; detail: string }
+  | { type: "notice"; notice: "redacted"; detail: string }
+  | { type: "done"; assistant_message: Message | null; output_tokens: number; ttft_ms: number | null; tokens_per_second: number | null; finish_reason?: string | null; budget?: Budget | null };
 
 export class ApiError extends Error {
   constructor(public status: number, public body: any, public retryAfter: number = 0) {
@@ -91,6 +102,10 @@ export class Api {
       await this.request("GET", "/search?q=" + encodeURIComponent(q), undefined, signal)
     ).json();
     return data.items;
+  }
+
+  async budget(): Promise<Budget | null> {
+    return ((await (await this.request("GET", "/budget")).json()) as { budget: Budget | null }).budget;
   }
 
   async createConversation(): Promise<Conversation> {
