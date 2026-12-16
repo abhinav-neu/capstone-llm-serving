@@ -70,6 +70,7 @@ function Workspace({ config, session }: { config: AppConfig; session: Session })
         onRename={onRename}
         onDelete={onDelete}
         onSignOut={() => session.signOut()}
+        onSearch={(q, signal) => api.search(q, signal)}
       />
       {/* No key on purpose: a key change would remount Chat and abort the stream of the
           first message when a new chat gets its id. Chat resets itself on route changes. */}

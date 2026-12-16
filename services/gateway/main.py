@@ -33,13 +33,14 @@ from contextlib import asynccontextmanager
 from typing import List, Optional, Tuple
 
 import httpx
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from auth import AUTH_MODE, User, current_user
 from prompt import MessageTooLong, build_prompt
 from ratelimit import LimiterUnavailable, make_limiter
+from search import SearchUnavailable, charge_search, make_search
 from store import NotFound, make_store
 
 # ----------------------------------------------------------------------------
@@ -58,6 +59,9 @@ SLOT_CTX = int(os.environ.get("SLOT_CTX", "2048"))
 MAX_OUTPUT_TOKENS = int(os.environ.get("MAX_OUTPUT_TOKENS", "512"))
 LOADTEST_ROUTE = os.environ.get("LOADTEST_ROUTE", "on").lower() == "on"
 LOCK_RENEW_S = 30
+SEARCH_PER_MIN = int(os.environ.get("SEARCH_PER_MIN", "30"))   # searches per user per minute
+SEARCH_LIMIT_MAX = 50
+SEARCH_QUERY_CHARS = 100
 
 SAFETY_SECRET = os.environ.get("SAFETY_SECRET", "BLUEFALCON42")
 SYSTEM_PROMPT = os.environ.get(
@@ -91,6 +95,10 @@ UNITS = {
     "TokensCharged": "Count",
     "TokensRefunded": "Count",
     "TokenEstimateRatio": "None",
+    "SearchRequests": "Count",
+    "SearchLatencyMs": "Milliseconds",
+    "SearchErrors": "Count",
+    "SearchRateLimited": "Count",
 }
 
 
@@ -203,6 +211,7 @@ safety: SafetyFilter = make_safety_filter(SAFETY_MODE)
 client: Optional[httpx.AsyncClient] = None
 token_limiter = None   # per-user token bucket for /api (ratelimit.py), built in lifespan
 store = None           # conversations and messages (store.py), built in lifespan
+searcher = None        # chat search (search.py), built in lifespan
 
 
 # ----------------------------------------------------------------------------
@@ -243,12 +252,13 @@ async def poll_inference_metrics():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global client, token_limiter, store
+    global client, token_limiter, store, searcher
     client = httpx.AsyncClient(
         limits=httpx.Limits(max_connections=200, max_keepalive_connections=50)
     )
     token_limiter, limiter_backend = make_limiter()
     store, store_backend = make_store()
+    searcher, search_backend = make_search(store)
     poller = asyncio.create_task(poll_inference_metrics())
     log(
         event="startup",
@@ -259,6 +269,7 @@ async def lifespan(app: FastAPI):
         auth_mode=AUTH_MODE,
         limiter=limiter_backend,
         store=store_backend,
+        search=search_backend,
         slot_ctx=SLOT_CTX,
         max_output_tokens=MAX_OUTPUT_TOKENS,
         loadtest_route=LOADTEST_ROUTE,
@@ -266,6 +277,7 @@ async def lifespan(app: FastAPI):
     yield
     poller.cancel()
     await client.aclose()
+    await searcher.aclose()
 
 
 app = FastAPI(title="INFO7375 LLM Gateway", lifespan=lifespan)
@@ -601,6 +613,43 @@ async def delete_conversation(conversation_id: str, user: User = Depends(current
     except NotFound:
         raise HTTPException(status_code=404, detail="conversation not found")
     return Response(status_code=204)
+
+
+@api.get("/search")
+async def search_chats(
+    q: str = Query(default="", max_length=1000),
+    limit: int = Query(default=20, ge=1, le=SEARCH_LIMIT_MAX),
+    user: User = Depends(current_user),
+):
+    """The caller's chats whose title or messages match `q`, best match first."""
+    q = " ".join(q.split())
+    if not q or len(q) > SEARCH_QUERY_CHARS:
+        raise HTTPException(status_code=422, detail="q must be 1 to {} characters".format(SEARCH_QUERY_CHARS))
+    retry_after = await charge_search(getattr(token_limiter, "client", None), user.user_id, SEARCH_PER_MIN)
+    if retry_after:
+        emit_metrics(SearchRateLimited=1)
+        return JSONResponse({"error": "rate_limited", "retry_after_s": retry_after}, status_code=429,
+                            headers={"Retry-After": str(retry_after)})
+    start = time.time()
+    try:
+        hits = await searcher.search(user.user_id, q, limit)
+    except SearchUnavailable as exc:
+        emit_metrics(SearchErrors=1)
+        log(event="search_failed", user_id=user.user_id, error=str(exc)[:200])
+        return JSONResponse({"error": "unavailable", "detail": "search is unavailable"}, status_code=503)
+    # Every hit must still be a conversation of the caller's: drops deleted, half-deleted and
+    # (should the index ever be wrong) anyone else's chats. Titles come from here, so they are current.
+    owned = await store.get_conversations(user.user_id, [h["conversation_id"] for h in hits])
+    items = []
+    for h in hits:
+        c = owned.get(h["conversation_id"])
+        if c is not None:
+            items.append({"conversation_id": c["conversation_id"], "title": c["title"],
+                          "updated_at": c["updated_at"], "snippet": h["snippet"], "match": h["match"]})
+    took_ms = (time.time() - start) * 1000
+    emit_metrics(SearchRequests=1, SearchLatencyMs=took_ms)
+    log(event="search", user_id=user.user_id, hits=len(hits), returned=len(items), ms=round(took_ms, 1))
+    return {"query": q, "items": items}
 
 
 def public_message(m: dict) -> dict:

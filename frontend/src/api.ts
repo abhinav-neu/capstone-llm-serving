@@ -9,6 +9,16 @@ export interface Conversation {
   message_count: number;
 }
 
+/** One search result: a chat whose title or messages matched. The snippet marks matched words
+ * with U+E000 ... U+E001 (never HTML); SearchResults turns them into <mark> elements. */
+export interface SearchHit {
+  conversation_id: string;
+  title: string;
+  updated_at: number;
+  snippet: string;
+  match: { kind: "conversation" | "message" | null; role: "user" | "assistant" | null; seq: number | null };
+}
+
 export type MessageStatus = "complete" | "stopped" | "blocked" | "error" | "streaming";
 
 export interface Message {
@@ -74,6 +84,13 @@ export class Api {
       cursor = data.next_cursor;
     } while (cursor && out.length < 500);
     return out;
+  }
+
+  async search(q: string, signal?: AbortSignal): Promise<SearchHit[]> {
+    const data: { items: SearchHit[] } = await (
+      await this.request("GET", "/search?q=" + encodeURIComponent(q), undefined, signal)
+    ).json();
+    return data.items;
   }
 
   async createConversation(): Promise<Conversation> {

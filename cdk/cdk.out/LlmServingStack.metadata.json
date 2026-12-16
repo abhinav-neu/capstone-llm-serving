@@ -27,17 +27,17 @@
       "type": "aws:cdk:warning",
       "data": "Enable the 'circuitBreaker' property to trigger a quicker deployment failure if tasks are failing to start up (without this setting deployments may take up to 3 hours to fail). [ack: @aws-cdk/aws-ecs:shouldUseCircuitBreaker]",
       "trace": [
-        "Annotations.addMessage (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/core/lib/annotations.js:1:4179)",
-        "Annotations.addWarningV2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/core/lib/annotations.js:1:2785)",
-        "new BaseService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/aws-ecs/lib/base/base-service.js:1:14814)",
-        "new BaseService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/core/lib/no-box-stack-traces.js:1:349)",
-        "new FargateService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/aws-ecs/lib/fargate/fargate-service.js:1:8083)",
-        "new FargateService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/core/lib/prop-injectable.js:1:861)",
-        "Kernel._Kernel_create (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:64029)",
-        "Kernel.create (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:53570)",
-        "KernelHost.processRequest (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:233887)",
-        "KernelHost.run (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:232744)",
-        "Immediate._onImmediate (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:232788)",
+        "Annotations.addMessage (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/core/lib/annotations.js:1:4179)",
+        "Annotations.addWarningV2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/core/lib/annotations.js:1:2785)",
+        "new BaseService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/aws-ecs/lib/base/base-service.js:1:14814)",
+        "new BaseService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/core/lib/no-box-stack-traces.js:1:349)",
+        "new FargateService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/aws-ecs/lib/fargate/fargate-service.js:1:8083)",
+        "new FargateService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/core/lib/prop-injectable.js:1:861)",
+        "Kernel._Kernel_create (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:64029)",
+        "Kernel.create (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:53570)",
+        "KernelHost.processRequest (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:233887)",
+        "KernelHost.run (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:232744)",
+        "Immediate._onImmediate (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:232788)",
         "process.processImmediate (node:internal/timers:574:21)"
       ]
     },
@@ -45,17 +45,17 @@
       "type": "aws:cdk:warning",
       "data": "minHealthyPercent has not been configured so the default value of 50% is used. The number of running tasks will decrease below the desired count during deployments etc. See https://github.com/aws/aws-cdk/issues/31705 [ack: @aws-cdk/aws-ecs:minHealthyPercent]",
       "trace": [
-        "Annotations.addMessage (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/core/lib/annotations.js:1:4179)",
-        "Annotations.addWarningV2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/core/lib/annotations.js:1:2785)",
-        "new BaseService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/aws-ecs/lib/base/base-service.js:1:16436)",
-        "new BaseService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/core/lib/no-box-stack-traces.js:1:349)",
-        "new FargateService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/aws-ecs/lib/fargate/fargate-service.js:1:8083)",
-        "new FargateService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/core/lib/prop-injectable.js:1:861)",
-        "Kernel._Kernel_create (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:64029)",
-        "Kernel.create (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:53570)",
-        "KernelHost.processRequest (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:233887)",
-        "KernelHost.run (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:232744)",
-        "Immediate._onImmediate (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:232788)",
+        "Annotations.addMessage (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/core/lib/annotations.js:1:4179)",
+        "Annotations.addWarningV2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/core/lib/annotations.js:1:2785)",
+        "new BaseService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/aws-ecs/lib/base/base-service.js:1:16436)",
+        "new BaseService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/core/lib/no-box-stack-traces.js:1:349)",
+        "new FargateService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/aws-ecs/lib/fargate/fargate-service.js:1:8083)",
+        "new FargateService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/core/lib/prop-injectable.js:1:861)",
+        "Kernel._Kernel_create (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:64029)",
+        "Kernel.create (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:53570)",
+        "KernelHost.processRequest (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:233887)",
+        "KernelHost.run (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:232744)",
+        "Immediate._onImmediate (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:232788)",
         "process.processImmediate (node:internal/timers:574:21)"
       ]
     }
@@ -65,17 +65,17 @@
       "type": "aws:cdk:warning",
       "data": "Enable the 'circuitBreaker' property to trigger a quicker deployment failure if tasks are failing to start up (without this setting deployments may take up to 3 hours to fail). [ack: @aws-cdk/aws-ecs:shouldUseCircuitBreaker]",
       "trace": [
-        "Annotations.addMessage (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/core/lib/annotations.js:1:4179)",
-        "Annotations.addWarningV2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/core/lib/annotations.js:1:2785)",
-        "new BaseService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/aws-ecs/lib/base/base-service.js:1:14814)",
-        "new BaseService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/core/lib/no-box-stack-traces.js:1:349)",
-        "new FargateService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/aws-ecs/lib/fargate/fargate-service.js:1:8083)",
-        "new FargateService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/core/lib/prop-injectable.js:1:861)",
-        "Kernel._Kernel_create (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:64029)",
-        "Kernel.create (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:53570)",
-        "KernelHost.processRequest (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:233887)",
-        "KernelHost.run (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:232744)",
-        "Immediate._onImmediate (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:232788)",
+        "Annotations.addMessage (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/core/lib/annotations.js:1:4179)",
+        "Annotations.addWarningV2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/core/lib/annotations.js:1:2785)",
+        "new BaseService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/aws-ecs/lib/base/base-service.js:1:14814)",
+        "new BaseService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/core/lib/no-box-stack-traces.js:1:349)",
+        "new FargateService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/aws-ecs/lib/fargate/fargate-service.js:1:8083)",
+        "new FargateService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/core/lib/prop-injectable.js:1:861)",
+        "Kernel._Kernel_create (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:64029)",
+        "Kernel.create (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:53570)",
+        "KernelHost.processRequest (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:233887)",
+        "KernelHost.run (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:232744)",
+        "Immediate._onImmediate (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:232788)",
         "process.processImmediate (node:internal/timers:574:21)"
       ]
     },
@@ -83,17 +83,17 @@
       "type": "aws:cdk:warning",
       "data": "minHealthyPercent has not been configured so the default value of 50% is used. The number of running tasks will decrease below the desired count during deployments etc. See https://github.com/aws/aws-cdk/issues/31705 [ack: @aws-cdk/aws-ecs:minHealthyPercent]",
       "trace": [
-        "Annotations.addMessage (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/core/lib/annotations.js:1:4179)",
-        "Annotations.addWarningV2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/core/lib/annotations.js:1:2785)",
-        "new BaseService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/aws-ecs/lib/base/base-service.js:1:16436)",
-        "new BaseService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/core/lib/no-box-stack-traces.js:1:349)",
-        "new FargateService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/aws-ecs/lib/fargate/fargate-service.js:1:8083)",
-        "new FargateService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/core/lib/prop-injectable.js:1:861)",
-        "Kernel._Kernel_create (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:64029)",
-        "Kernel.create (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:53570)",
-        "KernelHost.processRequest (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:233887)",
-        "KernelHost.run (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:232744)",
-        "Immediate._onImmediate (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:232788)",
+        "Annotations.addMessage (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/core/lib/annotations.js:1:4179)",
+        "Annotations.addWarningV2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/core/lib/annotations.js:1:2785)",
+        "new BaseService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/aws-ecs/lib/base/base-service.js:1:16436)",
+        "new BaseService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/core/lib/no-box-stack-traces.js:1:349)",
+        "new FargateService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/aws-ecs/lib/fargate/fargate-service.js:1:8083)",
+        "new FargateService2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/core/lib/prop-injectable.js:1:861)",
+        "Kernel._Kernel_create (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:64029)",
+        "Kernel.create (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:53570)",
+        "KernelHost.processRequest (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:233887)",
+        "KernelHost.run (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:232744)",
+        "Immediate._onImmediate (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:232788)",
         "process.processImmediate (node:internal/timers:574:21)"
       ]
     }
@@ -209,6 +209,32 @@
     {
       "type": "aws:cdk:logicalId",
       "data": "InferenceServiceName"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...jsii runtime, node internals...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/LlmServingStack/SearchDomainEndpoint": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SearchDomainEndpoint"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...jsii runtime, node internals...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/LlmServingStack/SearchIndexerName": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SearchIndexerName"
     },
     {
       "type": "aws:cdk:creationStack",
@@ -470,18 +496,18 @@
       "type": "aws:cdk:warning",
       "data": "A default Action already existed on this Listener and was replaced. Configure exactly one default Action. [ack: @aws-cdk/aws-elbv2:listenerExistingDefaultActionReplaced]",
       "trace": [
-        "Annotations.addMessage (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/core/lib/annotations.js:1:4179)",
-        "Annotations.addWarningV2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/core/lib/annotations.js:1:2785)",
-        "PropertyInjectable._setDefaultAction (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/aws-elasticloadbalancingv2/lib/shared/base-listener.js:1:6614)",
-        "PropertyInjectable.setDefaultAction (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/aws-elasticloadbalancingv2/lib/alb/application-listener.js:1:18643)",
-        "PropertyInjectable.addAction (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/aws-elasticloadbalancingv2/lib/alb/application-listener.js:1:14670)",
-        "PropertyInjectable.<anonymous> (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/core/lib/metadata-resource.js:1:2059)",
-        "/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:55946",
-        "Kernel._Kernel_ensureSync (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:72799)",
-        "Kernel.invoke (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:55891)",
-        "KernelHost.processRequest (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:233887)",
-        "KernelHost.run (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:232744)",
-        "Immediate._onImmediate (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmpfbp1enal/lib/program.js:1:232788)",
+        "Annotations.addMessage (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/core/lib/annotations.js:1:4179)",
+        "Annotations.addWarningV2 (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/core/lib/annotations.js:1:2785)",
+        "PropertyInjectable._setDefaultAction (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/aws-elasticloadbalancingv2/lib/shared/base-listener.js:1:6614)",
+        "PropertyInjectable.setDefaultAction (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/aws-elasticloadbalancingv2/lib/alb/application-listener.js:1:18643)",
+        "PropertyInjectable.addAction (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/aws-elasticloadbalancingv2/lib/alb/application-listener.js:1:14670)",
+        "PropertyInjectable.<anonymous> (/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/core/lib/metadata-resource.js:1:2059)",
+        "/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:55946",
+        "Kernel._Kernel_ensureSync (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:72799)",
+        "Kernel.invoke (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:55891)",
+        "KernelHost.processRequest (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:233887)",
+        "KernelHost.run (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:232744)",
+        "Immediate._onImmediate (/private/var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/tmphyi5tt3d/lib/program.js:1:232788)",
         "process.processImmediate (node:internal/timers:574:21)"
       ]
     }
@@ -572,7 +598,7 @@
     {
       "type": "aws:cdk:creationStack",
       "data": [
-        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:291 in aws-cdk-lib...",
+        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:291 in aws-cdk-lib...",
         "Array.forEach (:)",
         "...aws-cdk-lib..."
       ]
@@ -586,7 +612,7 @@
     {
       "type": "aws:cdk:creationStack",
       "data": [
-        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:291 in aws-cdk-lib...",
+        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:291 in aws-cdk-lib...",
         "Array.forEach (:)",
         "...aws-cdk-lib..."
       ]
@@ -600,7 +626,7 @@
     {
       "type": "aws:cdk:creationStack",
       "data": [
-        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:291 in aws-cdk-lib...",
+        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:291 in aws-cdk-lib...",
         "Array.forEach (:)",
         "...aws-cdk-lib..."
       ]
@@ -614,7 +640,7 @@
     {
       "type": "aws:cdk:creationStack",
       "data": [
-        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:229 in aws-cdk-lib...",
+        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:229 in aws-cdk-lib...",
         "Array.forEach (:)",
         "...aws-cdk-lib, jsii runtime..."
       ]
@@ -654,7 +680,7 @@
     {
       "type": "aws:cdk:creationStack",
       "data": [
-        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:291 in aws-cdk-lib...",
+        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:291 in aws-cdk-lib...",
         "Array.forEach (:)",
         "...aws-cdk-lib..."
       ]
@@ -668,7 +694,7 @@
     {
       "type": "aws:cdk:creationStack",
       "data": [
-        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:291 in aws-cdk-lib...",
+        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:291 in aws-cdk-lib...",
         "Array.forEach (:)",
         "...aws-cdk-lib..."
       ]
@@ -682,7 +708,7 @@
     {
       "type": "aws:cdk:creationStack",
       "data": [
-        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:291 in aws-cdk-lib...",
+        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:291 in aws-cdk-lib...",
         "Array.forEach (:)",
         "...aws-cdk-lib..."
       ]
@@ -696,7 +722,7 @@
     {
       "type": "aws:cdk:creationStack",
       "data": [
-        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:229 in aws-cdk-lib...",
+        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:229 in aws-cdk-lib...",
         "Array.forEach (:)",
         "...aws-cdk-lib, jsii runtime..."
       ]
@@ -710,7 +736,7 @@
     {
       "type": "aws:cdk:creationStack",
       "data": [
-        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:293 in aws-cdk-lib...",
+        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:293 in aws-cdk-lib...",
         "Array.forEach (:)",
         "...aws-cdk-lib..."
       ]
@@ -724,7 +750,7 @@
     {
       "type": "aws:cdk:creationStack",
       "data": [
-        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:293 in aws-cdk-lib...",
+        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:293 in aws-cdk-lib...",
         "Array.forEach (:)",
         "...aws-cdk-lib..."
       ]
@@ -738,7 +764,7 @@
     {
       "type": "aws:cdk:creationStack",
       "data": [
-        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:293 in aws-cdk-lib...",
+        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:293 in aws-cdk-lib...",
         "Array.forEach (:)",
         "...aws-cdk-lib..."
       ]
@@ -765,7 +791,7 @@
     {
       "type": "aws:cdk:creationStack",
       "data": [
-        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:293 in aws-cdk-lib...",
+        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:293 in aws-cdk-lib...",
         "Array.forEach (:)",
         "...aws-cdk-lib..."
       ]
@@ -779,7 +805,7 @@
     {
       "type": "aws:cdk:creationStack",
       "data": [
-        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:293 in aws-cdk-lib...",
+        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:293 in aws-cdk-lib...",
         "Array.forEach (:)",
         "...aws-cdk-lib..."
       ]
@@ -793,7 +819,7 @@
     {
       "type": "aws:cdk:creationStack",
       "data": [
-        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-2ddzoa/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:293 in aws-cdk-lib...",
+        ".../var/folders/ty/qwrywbjs2zv4k643pc8zz9y80000gn/T/jsii-kernel-ndB2SV/node_modules/aws-cdk-lib/aws-ec2/lib/vpc.js:1:293 in aws-cdk-lib...",
         "Array.forEach (:)",
         "...aws-cdk-lib..."
       ]
@@ -1065,6 +1091,110 @@
       ]
     }
   ],
+  "/LlmServingStack/SearchStore/SearchSg/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SearchStoreSearchSgDAACFBE0"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, jsii runtime, node internals...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/LlmServingStack/SearchStore/SearchSg/from LlmServingStackSearchStoreIndexerSg9E4634C9:443": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SearchStoreSearchSgfromLlmServingStackSearchStoreIndexerSg9E4634C9443BC1C4382"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, jsii runtime, node internals...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/LlmServingStack/SearchStore/SearchSg/from LlmServingStackGatewaySg473AA801:443": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SearchStoreSearchSgfromLlmServingStackGatewaySg473AA8014439F6F18FA"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, jsii runtime, node internals...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/LlmServingStack/SearchStore/Domain/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SearchStoreDomainA736BBB2"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, jsii runtime, node internals...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/LlmServingStack/SearchStore/IndexerSg/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SearchStoreIndexerSg3F7A9870"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, jsii runtime, node internals...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/LlmServingStack/SearchStore/IndexerDlq/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SearchStoreIndexerDlqAE61973A"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, jsii runtime, node internals...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/LlmServingStack/SearchStore/IndexerLogs/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SearchStoreIndexerLogsA61EB83F"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, jsii runtime, node internals...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/LlmServingStack/SearchStore/Indexer/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SearchStoreIndexerA83E0FCC"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, jsii runtime, node internals...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
   "/LlmServingStack/Custom::CDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C512MiB/ServiceRole/Resource": [
     {
       "type": "aws:cdk:logicalId",
@@ -1253,6 +1383,45 @@
       ]
     }
   ],
+  "/LlmServingStack/SearchStore/Indexer/ServiceRole/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SearchStoreIndexerServiceRoleF06539A5"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, jsii runtime, node internals...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/LlmServingStack/SearchStore/Indexer/DynamoDBEventSource:LlmServingStackChatStoreConversations530557EA/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SearchStoreIndexerDynamoDBEventSourceLlmServingStackChatStoreConversations530557EAB3352096"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, jsii runtime...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/LlmServingStack/SearchStore/Indexer/DynamoDBEventSource:LlmServingStackChatStoreMessages29EB8BB2/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SearchStoreIndexerDynamoDBEventSourceLlmServingStackChatStoreMessages29EB8BB2A0CCF54E"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, jsii runtime...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
   "/LlmServingStack/Custom::CDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C512MiB/ServiceRole/DefaultPolicy/Resource": [
     {
       "type": "aws:cdk:logicalId",
@@ -1270,6 +1439,19 @@
     {
       "type": "aws:cdk:logicalId",
       "data": "FrontendCdnOrigin1S3OriginAccessControl7A82B0F7"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, jsii runtime...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/LlmServingStack/SearchStore/Indexer/ServiceRole/DefaultPolicy/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SearchStoreIndexerServiceRoleDefaultPolicy681ABEEC"
     },
     {
       "type": "aws:cdk:creationStack",

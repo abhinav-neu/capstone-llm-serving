@@ -98,9 +98,11 @@ makes each request slower. Measure both effects with
 ```
 cdk/                 app.py, stack.py (all SPEC values, overridable with -c)
 services/gateway/    FastAPI gateway (rate limiter hook, safety Strategy)
+services/search_indexer/  Lambda: DynamoDB streams -> OpenSearch chat index
 services/inference/  llama.cpp llama-server image + entrypoint
 services/model_fetcher/  init container, S3 -> task volume
 scripts/seed.py      upload the model to S3
+scripts/search_backfill.py     index existing chats into OpenSearch (via the indexer Lambda)
 scripts/measure_throughput.py  single-slot vs full-load tokens/s, Little's Law
 scripts/break_scenarios.py     Break phase CLI (A-D, bonus E-F)
 load-test/           load-test.yml (collapse), load-test-containment.yml

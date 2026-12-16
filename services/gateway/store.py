@@ -106,6 +106,15 @@ class MemoryStore:
         await self.get_conversation(user_id, conversation_id)
         return [dict(m) for m in self.messages.get(conversation_id, [])]
 
+    async def get_conversations(self, user_id: str, conversation_ids: List[str]) -> Dict[str, dict]:
+        """The caller's conversations among these ids, keyed by id; others are left out."""
+        out = {}
+        for cid in conversation_ids:
+            item = self.conversations.get((user_id, cid))
+            if item is not None:
+                out[cid] = _public_conversation(item)
+        return out
+
     async def append_message(self, user_id: str, conversation_id: str, message: dict) -> dict:
         item = self.conversations.get((user_id, conversation_id))
         if item is None:
@@ -115,7 +124,7 @@ class MemoryStore:
         if message["role"] == "user" and not item.get("title"):
             item["title"] = make_title(message["content"])
         stored = dict(message, seq=item["message_count"], conversation_id=conversation_id,
-                      created_at=item["updated_at"])
+                      user_id=user_id, created_at=item["updated_at"])
         self.messages.setdefault(conversation_id, []).append(stored)
         return stored
 
@@ -128,6 +137,7 @@ class DynamoStore:
 
         self._Key = Key
         ddb = boto3.resource("dynamodb", region_name=region)
+        self._ddb = ddb
         self.conv = ddb.Table(conversations_table)
         self.msgs = ddb.Table(messages_table)
 
@@ -233,6 +243,24 @@ class DynamoStore:
             if not start:
                 return [_plain(i) for i in items]
 
+    async def get_conversations(self, user_id: str, conversation_ids: List[str]) -> Dict[str, dict]:
+        """The caller's conversations among these ids, keyed by id. One BatchGetItem per 100
+        ids; a key that is not the caller's simply comes back missing."""
+        out: Dict[str, dict] = {}
+        ids = list(dict.fromkeys(conversation_ids))
+        name = self.conv.name
+        for i in range(0, len(ids), 100):
+            pending = {name: {"Keys": [{"user_id": user_id, "conversation_id": c} for c in ids[i:i + 100]]}}
+            for _ in range(5):
+                resp = await self._run(self._ddb.batch_get_item, RequestItems=pending)
+                for item in resp.get("Responses", {}).get(name, []):
+                    out[item["conversation_id"]] = _public_conversation(item)
+                pending = resp.get("UnprocessedKeys") or {}
+                if not pending:
+                    break
+                await asyncio.sleep(0.05)
+        return out
+
     async def append_message(self, user_id: str, conversation_id: str, message: dict) -> dict:
         """Allocates the next seq atomically on the conversation row (which also proves
         ownership), then writes the message."""
@@ -259,7 +287,8 @@ class DynamoStore:
             raise
         seq = int(resp["Attributes"]["message_count"])
         item = {k: v for k, v in message.items() if v is not None}
-        item.update(conversation_id=conversation_id, seq=seq, created_at=ts)
+        # user_id lets the search indexer file the message under its owner without a lookup.
+        item.update(conversation_id=conversation_id, user_id=user_id, seq=seq, created_at=ts)
         item = json.loads(json.dumps(item), parse_float=Decimal)  # floats -> Decimal for boto3
         await self._run(self.msgs.put_item, Item=item)
         return _plain(item)

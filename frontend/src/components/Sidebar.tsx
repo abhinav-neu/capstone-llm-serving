@@ -1,5 +1,6 @@
-import { useState } from "react";
-import type { Conversation } from "../api";
+import { useEffect, useRef, useState } from "react";
+import { ApiError, Conversation, SearchHit } from "../api";
+import SearchResults from "./SearchResults";
 
 interface Props {
   conversations: Conversation[];
@@ -11,6 +12,14 @@ interface Props {
   onRename(id: string, title: string): Promise<void>;
   onDelete(id: string): Promise<void>;
   onSignOut(): void;
+  onSearch(q: string, signal: AbortSignal): Promise<SearchHit[]>;
+}
+
+const DEBOUNCE_MS = 250;
+
+function searchError(e: unknown): string {
+  if (e instanceof ApiError && e.status === 429) return `Too many searches, try again in ${e.retryAfter || 60} s`;
+  return "Search is unavailable right now.";
 }
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -25,7 +34,55 @@ function groupOf(updatedAt: number, now: number): string {
 export default function Sidebar(props: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<SearchHit[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [searchErr, setSearchErr] = useState<string | null>(null);
+  const box = useRef<HTMLInputElement>(null);
   const now = Date.now();
+  const q = query.trim();
+
+  // Debounced search; a newer query (or a list refresh after rename/delete) aborts the older
+  // request, so a slow old answer never replaces a newer one.
+  useEffect(() => {
+    if (!q) {
+      setHits(null);
+      setSearchErr(null);
+      return;
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(async () => {
+      setSearching(true);
+      try {
+        const found = await props.onSearch(q, ctrl.signal);
+        if (!ctrl.signal.aborted) {
+          setHits(found);
+          setSearchErr(null);
+        }
+      } catch (e) {
+        if (!ctrl.signal.aborted) setSearchErr(searchError(e));
+      } finally {
+        if (!ctrl.signal.aborted) setSearching(false);
+      }
+    }, DEBOUNCE_MS);
+    return () => {
+      clearTimeout(timer);
+      ctrl.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, props.conversations]);
+
+  // "/" focuses search from anywhere that is not a text field.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.key !== "/" || t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName)) return;
+      e.preventDefault();
+      box.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const groups: Record<string, Conversation[]> = {};
   for (const c of props.conversations) (groups[groupOf(c.updated_at, now)] ??= []).push(c);
@@ -46,9 +103,36 @@ export default function Sidebar(props: Props) {
       <button className="new-chat" onClick={props.onNew}>
         + New chat
       </button>
+      <div className="search">
+        <input
+          ref={box}
+          type="search"
+          placeholder="Search chats  /"
+          aria-label="Search chats"
+          value={query}
+          maxLength={100}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              setQuery("");
+              box.current?.blur();
+            }
+          }}
+        />
+      </div>
       <nav className="conversations">
         {props.error && <div className="side-error">Could not load chats.</div>}
-        {["Today", "Previous 7 days", "Older"].map((g) =>
+        {q ? (
+          <SearchResults
+            query={q}
+            hits={hits}
+            loading={searching}
+            error={searchErr}
+            activeId={props.activeId}
+            onOpen={props.onOpen}
+          />
+        ) : null}
+        {!q && ["Today", "Previous 7 days", "Older"].map((g) =>
           groups[g] ? (
             <section key={g}>
               <h2>{g}</h2>

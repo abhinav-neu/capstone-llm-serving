@@ -4,6 +4,7 @@ Architecture:
   Browser -> CloudFront -> S3 (React SPA)
                        -> /api/* -> public ALB :80 (CloudFront only) -> Gateway (FastAPI, Fargate)
   Gateway -> Cognito JWKS (sign-in), DynamoDB (chats), Valkey (per-user token buckets)
+          -> OpenSearch (chat search; filled from the DynamoDB streams by an indexer Lambda)
           -> internal ALB :8080 -> Inference (llama.cpp llama-server, Fargate, CPU only)
   See docs/DESIGN.md.
 
@@ -38,6 +39,7 @@ from auth import Auth
 from chat_store import ChatStore
 from frontend import ORIGIN_VERIFY_HEADER, Frontend
 from rate_limit_store import RateLimitStore
+from search_store import SearchStore
 
 # Explicit mapping: CDK construct name -> services/ directory.
 # Do not derive directory names with string manipulation (see Week 4 notes).
@@ -76,6 +78,8 @@ DEFAULTS = {
     "loadtest_route": "off",          # SPEC: on = /v1/chat open for load tests (user_id from body)
     "expose_debug": "false",          # SPEC: /debug/* on the public path
     "cache_name": "llm-ratelimit",    # ElastiCache Serverless cache name
+    "search_instance_type": "t3.small.search",  # SPEC: OpenSearch data node (1 node)
+    "search_volume_gb": "10",         # SPEC: gp3 volume per node
     # CloudFront origin-facing managed prefix list. This id is for us-east-1; look up another
     # region's with: aws ec2 describe-managed-prefix-lists --filters
     #   Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing
@@ -352,14 +356,26 @@ class LlmServingStack(Stack):
         auth = Auth(self, "Auth", app_url=frontend.url, domain_prefix=domain_prefix)
         chat_store = ChatStore(self, "ChatStore")
         rate_limits = RateLimitStore(self, "RateLimitStore", vpc=vpc, cache_name=ctx("cache_name"))
+        search = SearchStore(
+            self,
+            "SearchStore",
+            vpc=vpc,
+            conversations=chat_store.conversations,
+            messages=chat_store.messages,
+            instance_type=ctx("search_instance_type"),
+            volume_gb=ctx_int("search_volume_gb"),
+        )
 
         chat_store.grant_gateway(gw_task.task_role)
         rate_limits.grant_connect(gw_task.task_role)
         rate_limits.allow_from(gw_sg)
+        search.grant_search(gw_task.task_role)
+        search.allow_from(gw_sg)
         for name, value in {
             **auth.gateway_environment(),
             **chat_store.environment(),
             **rate_limits.environment(),
+            **search.environment(),
         }.items():
             gw_container.add_environment(name, value)
 
@@ -462,6 +478,34 @@ class LlmServingStack(Stack):
             ),
         )
 
+        dashboard.add_widgets(
+            cw.GraphWidget(
+                title="Search: requests and errors per minute",
+                left=[
+                    llm_metric("SearchRequests", "Sum", "searches"),
+                    llm_metric("SearchErrors", "Sum", "503 search unavailable"),
+                    llm_metric("SearchRateLimited", "Sum", "429 search cap"),
+                ],
+                width=8,
+            ),
+            cw.GraphWidget(
+                title="Search latency (ms, gateway)",
+                left=[
+                    llm_metric("SearchLatencyMs", "p50", "p50"),
+                    llm_metric("SearchLatencyMs", "p95", "p95"),
+                ],
+                width=8,
+            ),
+            cw.GraphWidget(
+                title="Indexer: stream lag (ms) and dead letters",
+                left=[search.indexer.metric("IteratorAge", statistic="Maximum", period=Duration.minutes(1),
+                                            label="iterator age max")],
+                right=[search.dlq.metric_approximate_number_of_messages_visible(period=Duration.minutes(1),
+                                                                             label="DLQ messages")],
+                width=8,
+            ),
+        )
+
         # ------------------------------------------------------------------
         # Outputs
         # ------------------------------------------------------------------
@@ -473,6 +517,8 @@ class LlmServingStack(Stack):
         CfnOutput(self, "ClusterName", value=cluster.cluster_name)
         CfnOutput(self, "GatewayServiceName", value=gw_service.service_name)
         CfnOutput(self, "InferenceServiceName", value=inf_service.service_name)
+        CfnOutput(self, "SearchDomainEndpoint", value=search.endpoint)
+        CfnOutput(self, "SearchIndexerName", value=search.indexer.function_name)
         CfnOutput(
             self,
             "DashboardUrl",

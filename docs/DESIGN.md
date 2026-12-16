@@ -182,6 +182,17 @@ The new resources are four constructs added to the existing `LlmServingStack` in
 
 The gateway's routes move under `/api` (`/api/health`, `/api/conversations`, and so on), so the CloudFront path pattern reaches them without a rewrite. The ALB health check moves to `/api/health`.
 
+## Search
+
+A search box in the sidebar finds the caller's chats by keyword, across titles, their own messages and the model's answers. Full feature write-up: https://claude.ai/artifact/LqY6WaxTZovuyxv6kdxTBR
+
+- **Store:** one OpenSearch Service domain (OpenSearch 2.19, 1 × t3.small.search, 10 GB gp3, one private subnet, HTTPS + node-to-node + at-rest encryption), about $27.50 a month. `cdk/search_store.py`.
+- **Index:** alias `chats` over `chats-v1`; one document per conversation (`conv:<id>`, title) and one per message (`msg:<id>:<seq>`, text). Every document carries `user_id`. Blocked, error and empty messages are not indexed.
+- **Sync:** DynamoDB Streams on both tables (Conversations `NEW_AND_OLD_IMAGES`, Messages `NEW_IMAGE`) feed the indexer Lambda (`services/search_indexer/handler.py`), which sends `_bulk` writes and, for a deleted chat, a `delete_by_query`. Retries 5 times, then the batch goes to an SQS dead-letter queue. The gateway never writes to OpenSearch, so search adds nothing to the chat path.
+- **Messages carry `user_id`** (new): the indexer files each message under its owner without a lookup. `{"action": "backfill"}` on the indexer (`scripts/search_backfill.py`) indexes everything already in the tables.
+- **API:** `GET /api/search?q=&limit=20` (1 to 100 characters, limit up to 50). The query always filters on the token's `user_id`; each hit is then confirmed with one `BatchGetItem` on Conversations, so deleted, half-deleted or foreign chats never appear and titles are current. 30 searches a minute per user (Valkey fixed window, fails open), 2 s OpenSearch timeout, 503 when unavailable. Snippets mark matches with U+E000/U+E001, never HTML.
+- **Metrics:** `SearchRequests`, `SearchLatencyMs`, `SearchErrors`, `SearchRateLimited`, plus the indexer's `IteratorAge` and DLQ depth on the dashboard.
+
 ## Non-functional requirements
 
 The rate limiter keeps any one user from taking more than their share; it does not cap total load on the cluster. Every target below is checked on the dashboard during the containment and collapse load tests.
