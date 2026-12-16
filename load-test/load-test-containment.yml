@@ -35,4 +35,4 @@ scenarios:
                 content: "{{ prompt }}"
             max_tokens: 200
             stream: false
-            user_id: "artillery"
+            user_id: "artillery-{{ $uuid }}"
