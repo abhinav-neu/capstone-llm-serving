@@ -16,11 +16,24 @@ if compute_type not in ("cpu", "gpu"):
         "compute_type must be either cpu or gpu"
     )
 
-stack_id = (
-    "LlmServingGpuStack"
-    if compute_type == "gpu"
-    else "LlmServingStack"
-)
+environment = (
+    app.node.try_get_context("environment") or ""
+).strip().lower()
+
+if environment and not environment.isalnum():
+    raise ValueError("environment must be alphanumeric")
+
+if environment:
+    stack_id = (
+        f"LlmServing{environment.capitalize()}"
+        f"{compute_type.capitalize()}Stack"
+    )
+else:
+    stack_id = (
+        "LlmServingGpuStack"
+        if compute_type == "gpu"
+        else "LlmServingStack"
+    )
 
 LlmServingStack(
     app,

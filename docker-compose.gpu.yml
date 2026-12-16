@@ -11,4 +11,5 @@ services:
     gpus: all
 
     environment:
-      LLAMA_EXTRA_ARGS: "--n-gpu-layers 999"
+      LLAMA_EXTRA_ARGS: "--n-gpu-layers 999 -lv 5"
+      

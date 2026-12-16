@@ -140,13 +140,28 @@ class LlmServingStack(Stack):
         def ctx_int(name: str) -> int:
             return int(ctx(name))
 
-        if ctx_int("inference_slots") < 1 or ctx_int("inference_ctx") < ctx_int("inference_slots"):
+        if ctx_int("inference_slots") < 1 or ctx_int("inference_ctx") < ctx_int(
+            "inference_slots"
+        ):
             raise ValueError("Invalid inference_slots or inference_ctx")
-        metric_namespace = METRIC_NAMESPACE + ("/GPU" if self.is_gpu else "")
-        dashboard_name = "info7375-llm-serving" + ("-gpu" if self.is_gpu else "")
-        cache_name = ctx("cache_name")
-        if self.is_gpu and cache_name == DEFAULTS["cache_name"]:
-            cache_name += "-gpu"
+        environment = (self.node.try_get_context("environment") or "").strip().lower()
+        if environment:
+            metric_namespace = f"{METRIC_NAMESPACE}/{environment}/{self.compute_type}"
+
+            dashboard_name = f"info7375-llm-serving-{environment}-{self.compute_type}"
+
+            cache_name = f"{ctx('cache_name')}-{environment}-{self.compute_type}"
+        else:
+            # Preserve existing deployment naming
+            metric_namespace = METRIC_NAMESPACE + ("/GPU" if self.is_gpu else "")
+
+            dashboard_name = "info7375-llm-serving" + ("-gpu" if self.is_gpu else "")
+
+            cache_name = ctx("cache_name")
+
+            if self.is_gpu and cache_name == DEFAULTS["cache_name"]:
+                cache_name += "-gpu"
+
         gpu_profile = None
 
         if self.is_gpu:
@@ -156,6 +171,19 @@ class LlmServingStack(Stack):
                 raise ValueError(f"Unsupported GPU instance type: {instance_type}")
 
             gpu_profile = GPU_PROFILES[instance_type]
+            # One task definition must fit every host in the selected Spot pool.
+            # Preserve the smaller profile's 4 GiB limit and two threads on either host.
+            spot_types = [instance_type]
+            if instance_type == "g6f.large":
+                spot_types.append("g6f.xlarge")
+            for candidate in spot_types:
+                host = GPU_PROFILES[candidate]
+                if (
+                    host["gpu_count"] != gpu_profile["gpu_count"]
+                    or host["container_memory"] < gpu_profile["container_memory"]
+                    or host["threads"] < gpu_profile["threads"]
+                ):
+                    raise ValueError(f"Incompatible Spot override: {candidate}")
             if ctx_int("inference_count") > ctx_int("gpu_desired_capacity"):
                 raise ValueError("Each GPU inference task needs its own EC2 instance")
 
@@ -172,12 +200,27 @@ class LlmServingStack(Stack):
         # ------------------------------------------------------------------
         # Network
         # ------------------------------------------------------------------
-        vpc = ec2.Vpc(self, "Vpc", max_azs=2, nat_gateways=1)
+        # Optional account-specific AZs for a new GPU stack only.
+        zone_context = self.node.try_get_context("gpu_azs") if self.is_gpu else None
+        if zone_context:
+            zones = [az.strip() for az in str(zone_context).split(",")]
+            if len(set(zones)) != len(zones) or len(zones) < 2 or not all(zones):
+                raise ValueError(
+                    "gpu_azs requires at least two distinct availability zones"
+                )
+            vpc = ec2.Vpc(self, "Vpc", availability_zones=zones, nat_gateways=1)
+        else:
+            vpc = ec2.Vpc(self, "Vpc", max_azs=2, nat_gateways=1)
         # Free gateway endpoint: DynamoDB traffic from the gateway skips the NAT gateway.
         vpc.add_gateway_endpoint(
             "DynamoDbEndpoint", service=ec2.GatewayVpcEndpointAwsService.DYNAMODB
         )
-        cluster = ecs.Cluster(self, "Cluster", vpc=vpc, container_insights_v2=ecs.ContainerInsights.ENABLED)
+        cluster = ecs.Cluster(
+            self,
+            "Cluster",
+            vpc=vpc,
+            container_insights_v2=ecs.ContainerInsights.ENABLED,
+        )
         gpu_capacity_provider = None
 
         if self.is_gpu:
@@ -233,6 +276,12 @@ class LlmServingStack(Stack):
                 desired_capacity=ctx_int("gpu_desired_capacity"),
                 mixed_instances_policy=autoscaling.MixedInstancesPolicy(
                     launch_template=gpu_launch_template,
+                    launch_template_overrides=[
+                        autoscaling.LaunchTemplateOverrides(
+                            instance_type=ec2.InstanceType(candidate)
+                        )
+                        for candidate in spot_types
+                    ],
                     instances_distribution=autoscaling.InstancesDistribution(
                         on_demand_base_capacity=0,
                         on_demand_percentage_above_base_capacity=0,
@@ -277,7 +326,7 @@ class LlmServingStack(Stack):
                 self,
                 name + "Logs",
                 retention=logs.RetentionDays.ONE_WEEK,
-                removal_policy=RemovalPolicy.DESTROY,
+                removal_policy=RemovalPolicy.RETAIN,
             )
 
         idle_timeout = Duration.seconds(ctx_int("alb_idle_timeout_s"))
@@ -295,7 +344,8 @@ class LlmServingStack(Stack):
             )
         else:
             inf_task = ecs.FargateTaskDefinition(
-                self, "InferenceTask",
+                self,
+                "InferenceTask",
                 cpu=ctx_int("inference_cpu"),
                 memory_limit_mib=ctx_int("inference_memory"),
                 runtime_platform=x86,
@@ -389,7 +439,8 @@ class LlmServingStack(Stack):
                 [{"Type": "GPU", "Value": gpu_profile["gpu_count"]}],
             )
             inf_service = ecs.Ec2Service(
-                self, "InferenceService",
+                self,
+                "InferenceService",
                 capacity_provider_strategies=[
                     ecs.CapacityProviderStrategy(
                         capacity_provider=gpu_capacity_provider.capacity_provider_name,
@@ -402,7 +453,10 @@ class LlmServingStack(Stack):
                 **service_options,
             )
             for resource in cluster.node.find_all():
-                if getattr(resource, "cfn_resource_type", "") == "AWS::ECS::ClusterCapacityProviderAssociations":
+                if (
+                    getattr(resource, "cfn_resource_type", "")
+                    == "AWS::ECS::ClusterCapacityProviderAssociations"
+                ):
                     inf_service.node.add_dependency(resource)
         else:
             inf_service = ecs.FargateService(
@@ -612,9 +666,7 @@ class LlmServingStack(Stack):
                 label=label,
             )
 
-        dashboard = cw.Dashboard(
-            self, "Dashboard", dashboard_name=dashboard_name
-        )
+        dashboard = cw.Dashboard(self, "Dashboard", dashboard_name=dashboard_name)
         dashboard.add_widgets(
             cw.GraphWidget(
                 title="Slots: busy vs queued (primary instrument)",
