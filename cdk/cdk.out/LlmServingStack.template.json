@@ -390,6 +390,50 @@
     "aws:cdk:path": "LlmServingStack/Vpc/VPCGW"
    }
   },
+  "VpcDynamoDbEndpoint564903D1": {
+   "Type": "AWS::EC2::VPCEndpoint",
+   "Properties": {
+    "RouteTableIds": [
+     {
+      "Ref": "VpcPrivateSubnet1RouteTableB2C5B500"
+     },
+     {
+      "Ref": "VpcPrivateSubnet2RouteTableA678073B"
+     },
+     {
+      "Ref": "VpcPublicSubnet1RouteTable6C95E38E"
+     },
+     {
+      "Ref": "VpcPublicSubnet2RouteTable94F7E489"
+     }
+    ],
+    "ServiceName": {
+     "Fn::Join": [
+      "",
+      [
+       "com.amazonaws.",
+       {
+        "Ref": "AWS::Region"
+       },
+       ".dynamodb"
+      ]
+     ]
+    },
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "LlmServingStack/Vpc"
+     }
+    ],
+    "VpcEndpointType": "Gateway",
+    "VpcId": {
+     "Ref": "Vpc8378EB38"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/Vpc/DynamoDbEndpoint/Resource"
+   }
+  },
   "ClusterEB0386A7": {
    "Type": "AWS::ECS::Cluster",
    "Properties": {
@@ -1024,6 +1068,177 @@
        ],
        "Effect": "Allow",
        "Resource": "*"
+      },
+      {
+       "Action": [
+        "dynamodb:BatchGetItem",
+        "dynamodb:Query",
+        "dynamodb:GetItem",
+        "dynamodb:Scan",
+        "dynamodb:ConditionCheckItem",
+        "dynamodb:BatchWriteItem",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:DescribeTable"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "ChatStoreConversations78A76D07",
+          "Arn"
+         ]
+        },
+        {
+         "Fn::Join": [
+          "",
+          [
+           {
+            "Fn::GetAtt": [
+             "ChatStoreConversations78A76D07",
+             "Arn"
+            ]
+           },
+           "/index/*"
+          ]
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:GetRecords",
+        "dynamodb:GetShardIterator"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "ChatStoreConversations78A76D07",
+          "Arn"
+         ]
+        },
+        {
+         "Fn::Join": [
+          "",
+          [
+           {
+            "Fn::GetAtt": [
+             "ChatStoreConversations78A76D07",
+             "Arn"
+            ]
+           },
+           "/index/*"
+          ]
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:BatchGetItem",
+        "dynamodb:Query",
+        "dynamodb:GetItem",
+        "dynamodb:Scan",
+        "dynamodb:ConditionCheckItem",
+        "dynamodb:BatchWriteItem",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:DescribeTable"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "ChatStoreMessagesF3DB058A",
+          "Arn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:GetRecords",
+        "dynamodb:GetShardIterator"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "ChatStoreMessagesF3DB058A",
+          "Arn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": "elasticache:Connect",
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::Join": [
+          "",
+          [
+           "arn:",
+           {
+            "Ref": "AWS::Partition"
+           },
+           ":elasticache:us-east-1:527595306379:serverlesscache:llm-ratelimit"
+          ]
+         ]
+        },
+        {
+         "Fn::Join": [
+          "",
+          [
+           "arn:",
+           {
+            "Ref": "AWS::Partition"
+           },
+           ":elasticache:us-east-1:527595306379:user:default.iam-user"
+          ]
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "es:ESHttpGet",
+        "es:ESHttpPost"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::Join": [
+          "",
+          [
+           {
+            "Fn::GetAtt": [
+             "SearchStoreDomainA736BBB2",
+             "Arn"
+            ]
+           },
+           "/chats/_search"
+          ]
+         ]
+        },
+        {
+         "Fn::Join": [
+          "",
+          [
+           {
+            "Fn::GetAtt": [
+             "SearchStoreDomainA736BBB2",
+             "Arn"
+            ]
+           },
+           "/chats-*/_search"
+          ]
+         ]
+        }
+       ]
       }
      ],
      "Version": "2012-10-17"
@@ -1082,11 +1297,113 @@
        {
         "Name": "EXPOSE_DEBUG",
         "Value": "true"
+       },
+       {
+        "Name": "REGION",
+        "Value": "us-east-1"
+       },
+       {
+        "Name": "SLOT_CTX",
+        "Value": "2048"
+       },
+       {
+        "Name": "MAX_OUTPUT_TOKENS",
+        "Value": "512"
+       },
+       {
+        "Name": "USER_BUCKET_TOKENS",
+        "Value": "6000"
+       },
+       {
+        "Name": "USER_REFILL_PER_MIN",
+        "Value": "3000"
+       },
+       {
+        "Name": "LOADTEST_ROUTE",
+        "Value": "on"
+       },
+       {
+        "Name": "AUTH_MODE",
+        "Value": "cognito"
+       },
+       {
+        "Name": "COGNITO_ISSUER",
+        "Value": {
+         "Fn::Join": [
+          "",
+          [
+           "https://cognito-idp.us-east-1.amazonaws.com/",
+           {
+            "Ref": "AuthUserPool8115E87F"
+           }
+          ]
+         ]
+        }
+       },
+       {
+        "Name": "COGNITO_CLIENT_ID",
+        "Value": {
+         "Ref": "AuthUserPoolWebClient147E4E38"
+        }
+       },
+       {
+        "Name": "CONVERSATIONS_TABLE",
+        "Value": {
+         "Ref": "ChatStoreConversations78A76D07"
+        }
+       },
+       {
+        "Name": "MESSAGES_TABLE",
+        "Value": {
+         "Ref": "ChatStoreMessagesF3DB058A"
+        }
+       },
+       {
+        "Name": "CACHE_ENDPOINT",
+        "Value": {
+         "Fn::GetAtt": [
+          "RateLimitStoreCache252D0157",
+          "Endpoint.Address"
+         ]
+        }
+       },
+       {
+        "Name": "CACHE_PORT",
+        "Value": "6379"
+       },
+       {
+        "Name": "CACHE_NAME",
+        "Value": "llm-ratelimit"
+       },
+       {
+        "Name": "CACHE_USER_ID",
+        "Value": "default.iam-user"
+       },
+       {
+        "Name": "SEARCH_ENDPOINT",
+        "Value": {
+         "Fn::Join": [
+          "",
+          [
+           "https://",
+           {
+            "Fn::GetAtt": [
+             "SearchStoreDomainA736BBB2",
+             "DomainEndpoint"
+            ]
+           }
+          ]
+         ]
+        }
+       },
+       {
+        "Name": "SEARCH_INDEX",
+        "Value": "chats"
        }
       ],
       "Essential": true,
       "Image": {
-       "Fn::Sub": "527595306379.dkr.ecr.us-east-1.${AWS::URLSuffix}/cdk-hnb659fds-container-assets-527595306379-us-east-1:7979fe2c7245ed9cc86ac5e9b4b8e180fd9a7b1194e68a41305171dede8758b5"
+       "Fn::Sub": "527595306379.dkr.ecr.us-east-1.${AWS::URLSuffix}/cdk-hnb659fds-container-assets-527595306379-us-east-1:639256d40d53f9428ca9f53aab963f2252774874554db594b893e22848e41d19"
       },
       "LogConfiguration": {
        "LogDriver": "awslogs",
@@ -1324,6 +1641,7 @@
     "GatewayTaskTaskRoleDefaultPolicy567329EB",
     "GatewayTaskTaskRole5C5CF1F8",
     "PublicAlbPublicListenerGatewayTargetsGroup6856FF32",
+    "PublicAlbPublicListenerGatewayTargetsRule15A118CC",
     "PublicAlbPublicListener8F0EF9A7"
    ],
    "Metadata": {
@@ -1379,7 +1697,7 @@
     "SecurityGroupIngress": [
      {
       "CidrIp": "0.0.0.0/0",
-      "Description": "Allow from anyone on port 80",
+      "Description": "Internet (direct access)",
       "FromPort": 80,
       "IpProtocol": "tcp",
       "ToPort": 80
@@ -1442,7 +1760,7 @@
    "Type": "AWS::ElasticLoadBalancingV2::TargetGroup",
    "Properties": {
     "HealthCheckIntervalSeconds": 15,
-    "HealthCheckPath": "/health",
+    "HealthCheckPath": "/api/health",
     "Port": 8000,
     "Protocol": "HTTP",
     "TargetGroupAttributes": [
@@ -1462,6 +1780,1551 @@
    },
    "Metadata": {
     "aws:cdk:path": "LlmServingStack/PublicAlb/PublicListener/GatewayTargetsGroup/Resource"
+   }
+  },
+  "PublicAlbPublicListenerGatewayTargetsRule15A118CC": {
+   "Type": "AWS::ElasticLoadBalancingV2::ListenerRule",
+   "Properties": {
+    "Actions": [
+     {
+      "TargetGroupArn": {
+       "Ref": "PublicAlbPublicListenerGatewayTargetsGroup6856FF32"
+      },
+      "Type": "forward"
+     }
+    ],
+    "Conditions": [
+     {
+      "Field": "http-header",
+      "HttpHeaderConfig": {
+       "HttpHeaderName": "X-Origin-Verify",
+       "Values": [
+        "baa3c39cdcafe7ff788fc0d9947d779083f4833a6997d4e4f0af688a11745af0"
+       ]
+      }
+     }
+    ],
+    "ListenerArn": {
+     "Ref": "PublicAlbPublicListener8F0EF9A7"
+    },
+    "Priority": 10
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/PublicAlb/PublicListener/GatewayTargetsRule/Resource"
+   }
+  },
+  "FrontendSiteBucket177CEE8F": {
+   "Type": "AWS::S3::Bucket",
+   "Properties": {
+    "BucketEncryption": {
+     "ServerSideEncryptionConfiguration": [
+      {
+       "ServerSideEncryptionByDefault": {
+        "SSEAlgorithm": "AES256"
+       }
+      }
+     ]
+    },
+    "PublicAccessBlockConfiguration": {
+     "BlockPublicAcls": true,
+     "BlockPublicPolicy": true,
+     "IgnorePublicAcls": true,
+     "RestrictPublicBuckets": true
+    },
+    "Tags": [
+     {
+      "Key": "aws-cdk:auto-delete-objects",
+      "Value": "true"
+     },
+     {
+      "Key": "aws-cdk:cr-owned:f85d6761",
+      "Value": "true"
+     }
+    ]
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/Frontend/SiteBucket/Resource"
+   }
+  },
+  "FrontendSiteBucketPolicyDB835BB0": {
+   "Type": "AWS::S3::BucketPolicy",
+   "Properties": {
+    "Bucket": {
+     "Ref": "FrontendSiteBucket177CEE8F"
+    },
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": "s3:*",
+       "Condition": {
+        "Bool": {
+         "aws:SecureTransport": "false"
+        }
+       },
+       "Effect": "Deny",
+       "Principal": {
+        "AWS": "*"
+       },
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "FrontendSiteBucket177CEE8F",
+          "Arn"
+         ]
+        },
+        {
+         "Fn::Join": [
+          "",
+          [
+           {
+            "Fn::GetAtt": [
+             "FrontendSiteBucket177CEE8F",
+             "Arn"
+            ]
+           },
+           "/*"
+          ]
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "s3:PutBucketPolicy",
+        "s3:GetBucket*",
+        "s3:List*",
+        "s3:DeleteObject*"
+       ],
+       "Effect": "Allow",
+       "Principal": {
+        "AWS": {
+         "Fn::GetAtt": [
+          "CustomS3AutoDeleteObjectsCustomResourceProviderRole3B1BD092",
+          "Arn"
+         ]
+        }
+       },
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "FrontendSiteBucket177CEE8F",
+          "Arn"
+         ]
+        },
+        {
+         "Fn::Join": [
+          "",
+          [
+           {
+            "Fn::GetAtt": [
+             "FrontendSiteBucket177CEE8F",
+             "Arn"
+            ]
+           },
+           "/*"
+          ]
+         ]
+        }
+       ]
+      },
+      {
+       "Action": "s3:GetObject",
+       "Condition": {
+        "StringEquals": {
+         "AWS:SourceArn": {
+          "Fn::Join": [
+           "",
+           [
+            "arn:",
+            {
+             "Ref": "AWS::Partition"
+            },
+            ":cloudfront::",
+            {
+             "Ref": "AWS::AccountId"
+            },
+            ":distribution/",
+            {
+             "Ref": "FrontendCdnE1D1B4D8"
+            }
+           ]
+          ]
+         }
+        }
+       },
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "cloudfront.amazonaws.com"
+       },
+       "Resource": {
+        "Fn::Join": [
+         "",
+         [
+          {
+           "Fn::GetAtt": [
+            "FrontendSiteBucket177CEE8F",
+            "Arn"
+           ]
+          },
+          "/*"
+         ]
+        ]
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/Frontend/SiteBucket/Policy/Resource"
+   }
+  },
+  "FrontendSiteBucketAutoDeleteObjectsCustomResource0876027B": {
+   "Type": "Custom::S3AutoDeleteObjects",
+   "Properties": {
+    "ServiceToken": {
+     "Fn::GetAtt": [
+      "CustomS3AutoDeleteObjectsCustomResourceProviderHandler9D90184F",
+      "Arn"
+     ]
+    },
+    "BucketName": {
+     "Ref": "FrontendSiteBucket177CEE8F"
+    }
+   },
+   "DependsOn": [
+    "FrontendSiteBucketPolicyDB835BB0"
+   ],
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/Frontend/SiteBucket/AutoDeleteObjectsCustomResource/Default"
+   }
+  },
+  "FrontendCdnOrigin1S3OriginAccessControl7A82B0F7": {
+   "Type": "AWS::CloudFront::OriginAccessControl",
+   "Properties": {
+    "OriginAccessControlConfig": {
+     "Name": "LlmServingStackFrontendCdnOrigin1S3OriginAccessControl56160F08",
+     "OriginAccessControlOriginType": "s3",
+     "SigningBehavior": "always",
+     "SigningProtocol": "sigv4"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/Frontend/Cdn/Origin1/S3OriginAccessControl/Resource"
+   }
+  },
+  "FrontendCdnE1D1B4D8": {
+   "Type": "AWS::CloudFront::Distribution",
+   "Properties": {
+    "DistributionConfig": {
+     "CacheBehaviors": [
+      {
+       "AllowedMethods": [
+        "GET",
+        "HEAD",
+        "OPTIONS",
+        "PUT",
+        "PATCH",
+        "POST",
+        "DELETE"
+       ],
+       "CachePolicyId": "4135ea2d-6df8-44a3-9df3-4b5a84be39ad",
+       "Compress": false,
+       "OriginRequestPolicyId": "b689b0a8-53d0-40ab-baf2-68738e2966ac",
+       "PathPattern": "/api/*",
+       "TargetOriginId": "LlmServingStackFrontendCdnOrigin2F6FDE375",
+       "ViewerProtocolPolicy": "https-only"
+      },
+      {
+       "AllowedMethods": [
+        "GET",
+        "HEAD",
+        "OPTIONS",
+        "PUT",
+        "PATCH",
+        "POST",
+        "DELETE"
+       ],
+       "CachePolicyId": "4135ea2d-6df8-44a3-9df3-4b5a84be39ad",
+       "Compress": false,
+       "OriginRequestPolicyId": "b689b0a8-53d0-40ab-baf2-68738e2966ac",
+       "PathPattern": "/v1/*",
+       "TargetOriginId": "LlmServingStackFrontendCdnOrigin2F6FDE375",
+       "ViewerProtocolPolicy": "https-only"
+      }
+     ],
+     "Comment": "Capstone LLM chat app",
+     "CustomErrorResponses": [
+      {
+       "ErrorCachingMinTTL": 0,
+       "ErrorCode": 403,
+       "ResponseCode": 200,
+       "ResponsePagePath": "/index.html"
+      },
+      {
+       "ErrorCachingMinTTL": 0,
+       "ErrorCode": 404,
+       "ResponseCode": 200,
+       "ResponsePagePath": "/index.html"
+      }
+     ],
+     "DefaultCacheBehavior": {
+      "CachePolicyId": "658327ea-f89d-4fab-a63d-7e88639e58f6",
+      "Compress": true,
+      "TargetOriginId": "LlmServingStackFrontendCdnOrigin1EF055980",
+      "ViewerProtocolPolicy": "redirect-to-https"
+     },
+     "DefaultRootObject": "index.html",
+     "Enabled": true,
+     "HttpVersion": "http2",
+     "IPV6Enabled": true,
+     "Origins": [
+      {
+       "DomainName": {
+        "Fn::GetAtt": [
+         "FrontendSiteBucket177CEE8F",
+         "RegionalDomainName"
+        ]
+       },
+       "Id": "LlmServingStackFrontendCdnOrigin1EF055980",
+       "OriginAccessControlId": {
+        "Fn::GetAtt": [
+         "FrontendCdnOrigin1S3OriginAccessControl7A82B0F7",
+         "Id"
+        ]
+       },
+       "S3OriginConfig": {
+        "OriginAccessIdentity": ""
+       }
+      },
+      {
+       "CustomOriginConfig": {
+        "OriginKeepaliveTimeout": 60,
+        "OriginProtocolPolicy": "http-only",
+        "OriginReadTimeout": 60,
+        "OriginSSLProtocols": [
+         "TLSv1.2"
+        ]
+       },
+       "DomainName": {
+        "Fn::GetAtt": [
+         "PublicAlb84330974",
+         "DNSName"
+        ]
+       },
+       "Id": "LlmServingStackFrontendCdnOrigin2F6FDE375",
+       "OriginCustomHeaders": [
+        {
+         "HeaderName": "X-Origin-Verify",
+         "HeaderValue": "baa3c39cdcafe7ff788fc0d9947d779083f4833a6997d4e4f0af688a11745af0"
+        }
+       ]
+      }
+     ],
+     "PriceClass": "PriceClass_100"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/Frontend/Cdn/Resource"
+   }
+  },
+  "FrontendDeploySiteAwsCliLayerFFF833BB": {
+   "Type": "AWS::Lambda::LayerVersion",
+   "Properties": {
+    "Content": {
+     "S3Bucket": "cdk-hnb659fds-assets-527595306379-us-east-1",
+     "S3Key": "fa8e14e761e0a29058a42409f160eea065c3dd13909951db47e4a0f1c44f01aa.zip"
+    },
+    "Description": "/opt/awscli/aws"
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/Frontend/DeploySite/AwsCliLayer/Resource",
+    "aws:asset:path": "asset.fa8e14e761e0a29058a42409f160eea065c3dd13909951db47e4a0f1c44f01aa.zip",
+    "aws:asset:is-bundled": false,
+    "aws:asset:property": "Content"
+   }
+  },
+  "FrontendDeploySiteCustomResource512MiB54BE1A9A": {
+   "Type": "Custom::CDKBucketDeployment",
+   "Properties": {
+    "ServiceToken": {
+     "Fn::GetAtt": [
+      "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C512MiB6723FB92",
+      "Arn"
+     ]
+    },
+    "SourceBucketNames": [
+     "cdk-hnb659fds-assets-527595306379-us-east-1",
+     "cdk-hnb659fds-assets-527595306379-us-east-1"
+    ],
+    "SourceObjectKeys": [
+     "f86eb0e2130985c8daa1dfaac46f0f98ea290ef628a5187e7fba5dfd83c04d48.zip",
+     "0d113b1b596bc1f7ebcb51f360c78e7ffda86f367f3ef9baa7d4cdf383a8f86f.zip"
+    ],
+    "SourceMarkers": [
+     {},
+     {
+      "<<marker:0xbaba:0>>": {
+       "Ref": "AuthUserPool8115E87F"
+      },
+      "<<marker:0xbaba:1>>": {
+       "Ref": "AuthUserPoolWebClient147E4E38"
+      }
+     }
+    ],
+    "SourceMarkersConfig": [
+     {},
+     {
+      "jsonEscape": true
+     }
+    ],
+    "DestinationBucketName": {
+     "Ref": "FrontendSiteBucket177CEE8F"
+    },
+    "WaitForDistributionInvalidation": true,
+    "Prune": true,
+    "DistributionId": {
+     "Ref": "FrontendCdnE1D1B4D8"
+    },
+    "DistributionPaths": [
+     "/index.html",
+     "/config.json"
+    ],
+    "OutputObjectKeys": true
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/Frontend/DeploySite/CustomResource-512MiB/Default"
+   }
+  },
+  "CustomS3AutoDeleteObjectsCustomResourceProviderRole3B1BD092": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Version": "2012-10-17",
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ]
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/Custom::S3AutoDeleteObjectsCustomResourceProvider/Role"
+   }
+  },
+  "CustomS3AutoDeleteObjectsCustomResourceProviderHandler9D90184F": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "S3Bucket": "cdk-hnb659fds-assets-527595306379-us-east-1",
+     "S3Key": "6dba3da2af96b69a187d689b326e5272b9abc8671c0427845a8bed243e02877d.zip"
+    },
+    "Timeout": 900,
+    "MemorySize": 128,
+    "Handler": "index.handler",
+    "Role": {
+     "Fn::GetAtt": [
+      "CustomS3AutoDeleteObjectsCustomResourceProviderRole3B1BD092",
+      "Arn"
+     ]
+    },
+    "Runtime": "nodejs24.x",
+    "Description": {
+     "Fn::Join": [
+      "",
+      [
+       "Lambda function for auto-deleting objects in ",
+       {
+        "Ref": "FrontendSiteBucket177CEE8F"
+       },
+       " S3 bucket."
+      ]
+     ]
+    }
+   },
+   "DependsOn": [
+    "CustomS3AutoDeleteObjectsCustomResourceProviderRole3B1BD092"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/Custom::S3AutoDeleteObjectsCustomResourceProvider/Handler",
+    "aws:asset:path": "asset.6dba3da2af96b69a187d689b326e5272b9abc8671c0427845a8bed243e02877d",
+    "aws:asset:property": "Code"
+   }
+  },
+  "AuthUserPool8115E87F": {
+   "Type": "AWS::Cognito::UserPool",
+   "Properties": {
+    "AccountRecoverySetting": {
+     "RecoveryMechanisms": [
+      {
+       "Name": "verified_email",
+       "Priority": 1
+      }
+     ]
+    },
+    "AdminCreateUserConfig": {
+     "AllowAdminCreateUserOnly": false
+    },
+    "AutoVerifiedAttributes": [
+     "email"
+    ],
+    "EmailVerificationMessage": "The verification code to your new account is {####}",
+    "EmailVerificationSubject": "Verify your new account",
+    "Policies": {
+     "PasswordPolicy": {
+      "MinimumLength": 8,
+      "RequireLowercase": true,
+      "RequireNumbers": true,
+      "RequireSymbols": false,
+      "RequireUppercase": false
+     }
+    },
+    "Schema": [
+     {
+      "Mutable": true,
+      "Name": "email",
+      "Required": true
+     }
+    ],
+    "SmsVerificationMessage": "The verification code to your new account is {####}",
+    "UsernameAttributes": [
+     "email"
+    ],
+    "VerificationMessageTemplate": {
+     "DefaultEmailOption": "CONFIRM_WITH_CODE",
+     "EmailMessage": "The verification code to your new account is {####}",
+     "EmailSubject": "Verify your new account",
+     "SmsMessage": "The verification code to your new account is {####}"
+    }
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/Auth/UserPool/Resource"
+   }
+  },
+  "AuthUserPoolDomain31C6792A": {
+   "Type": "AWS::Cognito::UserPoolDomain",
+   "Properties": {
+    "Domain": "capstone-chat-1ecf2dc6fd",
+    "UserPoolId": {
+     "Ref": "AuthUserPool8115E87F"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/Auth/UserPool/Domain/Resource"
+   }
+  },
+  "AuthUserPoolWebClient147E4E38": {
+   "Type": "AWS::Cognito::UserPoolClient",
+   "Properties": {
+    "AccessTokenValidity": 60,
+    "AllowedOAuthFlows": [
+     "code"
+    ],
+    "AllowedOAuthFlowsUserPoolClient": true,
+    "AllowedOAuthScopes": [
+     "openid",
+     "email",
+     "profile"
+    ],
+    "CallbackURLs": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "https://",
+        {
+         "Fn::GetAtt": [
+          "FrontendCdnE1D1B4D8",
+          "DomainName"
+         ]
+        },
+        "/callback"
+       ]
+      ]
+     },
+     "http://localhost:5173/callback"
+    ],
+    "ExplicitAuthFlows": [
+     "ALLOW_USER_SRP_AUTH",
+     "ALLOW_REFRESH_TOKEN_AUTH"
+    ],
+    "GenerateSecret": false,
+    "IdTokenValidity": 60,
+    "LogoutURLs": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "https://",
+        {
+         "Fn::GetAtt": [
+          "FrontendCdnE1D1B4D8",
+          "DomainName"
+         ]
+        },
+        "/"
+       ]
+      ]
+     },
+     "http://localhost:5173/"
+    ],
+    "PreventUserExistenceErrors": "ENABLED",
+    "RefreshTokenValidity": 10080,
+    "SupportedIdentityProviders": [
+     "COGNITO"
+    ],
+    "TokenValidityUnits": {
+     "AccessToken": "minutes",
+     "IdToken": "minutes",
+     "RefreshToken": "minutes"
+    },
+    "UserPoolId": {
+     "Ref": "AuthUserPool8115E87F"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/Auth/UserPool/WebClient/Resource"
+   }
+  },
+  "ChatStoreConversations78A76D07": {
+   "Type": "AWS::DynamoDB::Table",
+   "Properties": {
+    "AttributeDefinitions": [
+     {
+      "AttributeName": "user_id",
+      "AttributeType": "S"
+     },
+     {
+      "AttributeName": "conversation_id",
+      "AttributeType": "S"
+     },
+     {
+      "AttributeName": "updated_at",
+      "AttributeType": "N"
+     }
+    ],
+    "BillingMode": "PAY_PER_REQUEST",
+    "GlobalSecondaryIndexes": [
+     {
+      "IndexName": "by_updated",
+      "KeySchema": [
+       {
+        "AttributeName": "user_id",
+        "KeyType": "HASH"
+       },
+       {
+        "AttributeName": "updated_at",
+        "KeyType": "RANGE"
+       }
+      ],
+      "Projection": {
+       "ProjectionType": "ALL"
+      }
+     }
+    ],
+    "KeySchema": [
+     {
+      "AttributeName": "user_id",
+      "KeyType": "HASH"
+     },
+     {
+      "AttributeName": "conversation_id",
+      "KeyType": "RANGE"
+     }
+    ],
+    "StreamSpecification": {
+     "StreamViewType": "NEW_AND_OLD_IMAGES"
+    }
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/ChatStore/Conversations/Resource"
+   }
+  },
+  "ChatStoreMessagesF3DB058A": {
+   "Type": "AWS::DynamoDB::Table",
+   "Properties": {
+    "AttributeDefinitions": [
+     {
+      "AttributeName": "conversation_id",
+      "AttributeType": "S"
+     },
+     {
+      "AttributeName": "seq",
+      "AttributeType": "N"
+     }
+    ],
+    "BillingMode": "PAY_PER_REQUEST",
+    "KeySchema": [
+     {
+      "AttributeName": "conversation_id",
+      "KeyType": "HASH"
+     },
+     {
+      "AttributeName": "seq",
+      "KeyType": "RANGE"
+     }
+    ],
+    "StreamSpecification": {
+     "StreamViewType": "NEW_IMAGE"
+    }
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/ChatStore/Messages/Resource"
+   }
+  },
+  "RateLimitStoreCacheSgBD0C5D04": {
+   "Type": "AWS::EC2::SecurityGroup",
+   "Properties": {
+    "GroupDescription": "Valkey rate-limit cache",
+    "SecurityGroupEgress": [
+     {
+      "CidrIp": "255.255.255.255/32",
+      "Description": "Disallow all traffic",
+      "FromPort": 252,
+      "IpProtocol": "icmp",
+      "ToPort": 86
+     }
+    ],
+    "VpcId": {
+     "Ref": "Vpc8378EB38"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/RateLimitStore/CacheSg/Resource"
+   }
+  },
+  "RateLimitStoreCacheSgfromLlmServingStackGatewaySg473AA8016379062EE0B0": {
+   "Type": "AWS::EC2::SecurityGroupIngress",
+   "Properties": {
+    "Description": "Gateway to Valkey",
+    "FromPort": 6379,
+    "GroupId": {
+     "Fn::GetAtt": [
+      "RateLimitStoreCacheSgBD0C5D04",
+      "GroupId"
+     ]
+    },
+    "IpProtocol": "tcp",
+    "SourceSecurityGroupId": {
+     "Fn::GetAtt": [
+      "GatewaySgF75C78C0",
+      "GroupId"
+     ]
+    },
+    "ToPort": 6379
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/RateLimitStore/CacheSg/from LlmServingStackGatewaySg473AA801:6379"
+   }
+  },
+  "RateLimitStoreCache252D0157": {
+   "Type": "AWS::ElastiCache::ServerlessCache",
+   "Properties": {
+    "CacheUsageLimits": {
+     "DataStorage": {
+      "Maximum": 1,
+      "Unit": "GB"
+     },
+     "ECPUPerSecond": {
+      "Maximum": 5000
+     }
+    },
+    "Description": "Per-user token buckets for the LLM gateway",
+    "Engine": "valkey",
+    "MajorEngineVersion": "9",
+    "SecurityGroupIds": [
+     {
+      "Fn::GetAtt": [
+       "RateLimitStoreCacheSgBD0C5D04",
+       "GroupId"
+      ]
+     }
+    ],
+    "ServerlessCacheName": "llm-ratelimit",
+    "SubnetIds": [
+     {
+      "Ref": "VpcPrivateSubnet1Subnet536B997A"
+     },
+     {
+      "Ref": "VpcPrivateSubnet2Subnet3788AAA1"
+     }
+    ],
+    "UserGroupId": "default.iam-user-group"
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/RateLimitStore/Cache"
+   }
+  },
+  "SearchStoreSearchSgDAACFBE0": {
+   "Type": "AWS::EC2::SecurityGroup",
+   "Properties": {
+    "GroupDescription": "OpenSearch chat search domain",
+    "SecurityGroupEgress": [
+     {
+      "CidrIp": "255.255.255.255/32",
+      "Description": "Disallow all traffic",
+      "FromPort": 252,
+      "IpProtocol": "icmp",
+      "ToPort": 86
+     }
+    ],
+    "VpcId": {
+     "Ref": "Vpc8378EB38"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/SearchStore/SearchSg/Resource"
+   }
+  },
+  "SearchStoreSearchSgfromLlmServingStackSearchStoreIndexerSg9E4634C9443BC1C4382": {
+   "Type": "AWS::EC2::SecurityGroupIngress",
+   "Properties": {
+    "Description": "HTTPS to OpenSearch",
+    "FromPort": 443,
+    "GroupId": {
+     "Fn::GetAtt": [
+      "SearchStoreSearchSgDAACFBE0",
+      "GroupId"
+     ]
+    },
+    "IpProtocol": "tcp",
+    "SourceSecurityGroupId": {
+     "Fn::GetAtt": [
+      "SearchStoreIndexerSg3F7A9870",
+      "GroupId"
+     ]
+    },
+    "ToPort": 443
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/SearchStore/SearchSg/from LlmServingStackSearchStoreIndexerSg9E4634C9:443"
+   }
+  },
+  "SearchStoreSearchSgfromLlmServingStackGatewaySg473AA8014439F6F18FA": {
+   "Type": "AWS::EC2::SecurityGroupIngress",
+   "Properties": {
+    "Description": "HTTPS to OpenSearch",
+    "FromPort": 443,
+    "GroupId": {
+     "Fn::GetAtt": [
+      "SearchStoreSearchSgDAACFBE0",
+      "GroupId"
+     ]
+    },
+    "IpProtocol": "tcp",
+    "SourceSecurityGroupId": {
+     "Fn::GetAtt": [
+      "GatewaySgF75C78C0",
+      "GroupId"
+     ]
+    },
+    "ToPort": 443
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/SearchStore/SearchSg/from LlmServingStackGatewaySg473AA801:443"
+   }
+  },
+  "SearchStoreDomainA736BBB2": {
+   "Type": "AWS::OpenSearchService::Domain",
+   "Properties": {
+    "ClusterConfig": {
+     "DedicatedMasterEnabled": false,
+     "InstanceCount": 1,
+     "InstanceType": "t3.small.search",
+     "MultiAZWithStandbyEnabled": false,
+     "ZoneAwarenessEnabled": false
+    },
+    "DomainEndpointOptions": {
+     "EnforceHTTPS": true,
+     "TLSSecurityPolicy": "Policy-Min-TLS-1-2-2019-07"
+    },
+    "EBSOptions": {
+     "EBSEnabled": true,
+     "VolumeSize": 10,
+     "VolumeType": "gp3"
+    },
+    "EncryptionAtRestOptions": {
+     "Enabled": true
+    },
+    "EngineVersion": "OpenSearch_2.19",
+    "LogPublishingOptions": {},
+    "NodeToNodeEncryptionOptions": {
+     "Enabled": true
+    },
+    "VPCOptions": {
+     "SecurityGroupIds": [
+      {
+       "Fn::GetAtt": [
+        "SearchStoreSearchSgDAACFBE0",
+        "GroupId"
+       ]
+      }
+     ],
+     "SubnetIds": [
+      {
+       "Ref": "VpcPrivateSubnet1Subnet536B997A"
+      }
+     ]
+    }
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/SearchStore/Domain/Resource"
+   }
+  },
+  "SearchStoreIndexerSg3F7A9870": {
+   "Type": "AWS::EC2::SecurityGroup",
+   "Properties": {
+    "GroupDescription": "Search indexer Lambda",
+    "SecurityGroupEgress": [
+     {
+      "CidrIp": "0.0.0.0/0",
+      "Description": "Allow all outbound traffic by default",
+      "IpProtocol": "-1"
+     }
+    ],
+    "VpcId": {
+     "Ref": "Vpc8378EB38"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/SearchStore/IndexerSg/Resource"
+   }
+  },
+  "SearchStoreIndexerDlqAE61973A": {
+   "Type": "AWS::SQS::Queue",
+   "Properties": {
+    "MessageRetentionPeriod": 1209600
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/SearchStore/IndexerDlq/Resource"
+   }
+  },
+  "SearchStoreIndexerLogsA61EB83F": {
+   "Type": "AWS::Logs::LogGroup",
+   "Properties": {
+    "RetentionInDays": 7
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/SearchStore/IndexerLogs/Resource"
+   }
+  },
+  "SearchStoreIndexerServiceRoleF06539A5": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+       ]
+      ]
+     },
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
+       ]
+      ]
+     }
+    ]
+   },
+   "DependsOn": [
+    "VpcPrivateSubnet1DefaultRouteBE02A9ED",
+    "VpcPrivateSubnet1RouteTableAssociation70C59FA6",
+    "VpcPrivateSubnet2DefaultRoute060D2087",
+    "VpcPrivateSubnet2RouteTableAssociationA89CAD56"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/SearchStore/Indexer/ServiceRole/Resource"
+   }
+  },
+  "SearchStoreIndexerServiceRoleDefaultPolicy681ABEEC": {
+   "Type": "AWS::IAM::Policy",
+   "Properties": {
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": [
+        "es:ESHttpGet",
+        "es:ESHttpHead",
+        "es:ESHttpDelete",
+        "es:ESHttpPost",
+        "es:ESHttpPut",
+        "es:ESHttpPatch"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "SearchStoreDomainA736BBB2",
+          "Arn"
+         ]
+        },
+        {
+         "Fn::Join": [
+          "",
+          [
+           {
+            "Fn::GetAtt": [
+             "SearchStoreDomainA736BBB2",
+             "Arn"
+            ]
+           },
+           "/*"
+          ]
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:BatchGetItem",
+        "dynamodb:Query",
+        "dynamodb:GetItem",
+        "dynamodb:Scan",
+        "dynamodb:ConditionCheckItem",
+        "dynamodb:DescribeTable"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "ChatStoreConversations78A76D07",
+          "Arn"
+         ]
+        },
+        {
+         "Fn::Join": [
+          "",
+          [
+           {
+            "Fn::GetAtt": [
+             "ChatStoreConversations78A76D07",
+             "Arn"
+            ]
+           },
+           "/index/*"
+          ]
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:GetRecords",
+        "dynamodb:GetShardIterator"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "ChatStoreConversations78A76D07",
+          "Arn"
+         ]
+        },
+        {
+         "Fn::Join": [
+          "",
+          [
+           {
+            "Fn::GetAtt": [
+             "ChatStoreConversations78A76D07",
+             "Arn"
+            ]
+           },
+           "/index/*"
+          ]
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:BatchGetItem",
+        "dynamodb:Query",
+        "dynamodb:GetItem",
+        "dynamodb:Scan",
+        "dynamodb:ConditionCheckItem",
+        "dynamodb:DescribeTable"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "ChatStoreMessagesF3DB058A",
+          "Arn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:GetRecords",
+        "dynamodb:GetShardIterator"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "ChatStoreMessagesF3DB058A",
+          "Arn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "sqs:SendMessage",
+        "sqs:GetQueueAttributes",
+        "sqs:GetQueueUrl"
+       ],
+       "Effect": "Allow",
+       "Resource": {
+        "Fn::GetAtt": [
+         "SearchStoreIndexerDlqAE61973A",
+         "Arn"
+        ]
+       }
+      },
+      {
+       "Action": "dynamodb:ListStreams",
+       "Effect": "Allow",
+       "Resource": "*"
+      },
+      {
+       "Action": [
+        "dynamodb:DescribeStream",
+        "dynamodb:GetRecords",
+        "dynamodb:GetShardIterator"
+       ],
+       "Effect": "Allow",
+       "Resource": {
+        "Fn::GetAtt": [
+         "ChatStoreConversations78A76D07",
+         "StreamArn"
+        ]
+       }
+      },
+      {
+       "Action": [
+        "dynamodb:DescribeStream",
+        "dynamodb:GetRecords",
+        "dynamodb:GetShardIterator"
+       ],
+       "Effect": "Allow",
+       "Resource": {
+        "Fn::GetAtt": [
+         "ChatStoreMessagesF3DB058A",
+         "StreamArn"
+        ]
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "PolicyName": "SearchStoreIndexerServiceRoleDefaultPolicy681ABEEC",
+    "Roles": [
+     {
+      "Ref": "SearchStoreIndexerServiceRoleF06539A5"
+     }
+    ]
+   },
+   "DependsOn": [
+    "VpcPrivateSubnet1DefaultRouteBE02A9ED",
+    "VpcPrivateSubnet1RouteTableAssociation70C59FA6",
+    "VpcPrivateSubnet2DefaultRoute060D2087",
+    "VpcPrivateSubnet2RouteTableAssociationA89CAD56"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/SearchStore/Indexer/ServiceRole/DefaultPolicy/Resource"
+   }
+  },
+  "SearchStoreIndexerA83E0FCC": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "S3Bucket": "cdk-hnb659fds-assets-527595306379-us-east-1",
+     "S3Key": "da5a4f44f366c4a9716ad0334f23b8420a67df10ceb3cbfd0cdd804a49b6bdc6.zip"
+    },
+    "Environment": {
+     "Variables": {
+      "SEARCH_ENDPOINT": {
+       "Fn::Join": [
+        "",
+        [
+         "https://",
+         {
+          "Fn::GetAtt": [
+           "SearchStoreDomainA736BBB2",
+           "DomainEndpoint"
+          ]
+         }
+        ]
+       ]
+      },
+      "SEARCH_INDEX": "chats",
+      "CONVERSATIONS_TABLE": {
+       "Ref": "ChatStoreConversations78A76D07"
+      },
+      "MESSAGES_TABLE": {
+       "Ref": "ChatStoreMessagesF3DB058A"
+      }
+     }
+    },
+    "Handler": "handler.handler",
+    "LoggingConfig": {
+     "LogGroup": {
+      "Ref": "SearchStoreIndexerLogsA61EB83F"
+     }
+    },
+    "MemorySize": 256,
+    "Role": {
+     "Fn::GetAtt": [
+      "SearchStoreIndexerServiceRoleF06539A5",
+      "Arn"
+     ]
+    },
+    "Runtime": "python3.12",
+    "Timeout": 120,
+    "VpcConfig": {
+     "SecurityGroupIds": [
+      {
+       "Fn::GetAtt": [
+        "SearchStoreIndexerSg3F7A9870",
+        "GroupId"
+       ]
+      }
+     ],
+     "SubnetIds": [
+      {
+       "Ref": "VpcPrivateSubnet1Subnet536B997A"
+      },
+      {
+       "Ref": "VpcPrivateSubnet2Subnet3788AAA1"
+      }
+     ]
+    }
+   },
+   "DependsOn": [
+    "SearchStoreIndexerServiceRoleDefaultPolicy681ABEEC",
+    "SearchStoreIndexerServiceRoleF06539A5",
+    "VpcPrivateSubnet1DefaultRouteBE02A9ED",
+    "VpcPrivateSubnet1RouteTableAssociation70C59FA6",
+    "VpcPrivateSubnet2DefaultRoute060D2087",
+    "VpcPrivateSubnet2RouteTableAssociationA89CAD56"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/SearchStore/Indexer/Resource",
+    "aws:asset:path": "asset.da5a4f44f366c4a9716ad0334f23b8420a67df10ceb3cbfd0cdd804a49b6bdc6",
+    "aws:asset:is-bundled": false,
+    "aws:asset:property": "Code"
+   }
+  },
+  "SearchStoreIndexerDynamoDBEventSourceLlmServingStackChatStoreConversations530557EAB3352096": {
+   "Type": "AWS::Lambda::EventSourceMapping",
+   "Properties": {
+    "BatchSize": 100,
+    "BisectBatchOnFunctionError": true,
+    "DestinationConfig": {
+     "OnFailure": {
+      "Destination": {
+       "Fn::GetAtt": [
+        "SearchStoreIndexerDlqAE61973A",
+        "Arn"
+       ]
+      }
+     }
+    },
+    "EventSourceArn": {
+     "Fn::GetAtt": [
+      "ChatStoreConversations78A76D07",
+      "StreamArn"
+     ]
+    },
+    "FunctionName": {
+     "Ref": "SearchStoreIndexerA83E0FCC"
+    },
+    "FunctionResponseTypes": [
+     "ReportBatchItemFailures"
+    ],
+    "MaximumBatchingWindowInSeconds": 1,
+    "MaximumRetryAttempts": 5,
+    "StartingPosition": "LATEST"
+   },
+   "DependsOn": [
+    "VpcPrivateSubnet1DefaultRouteBE02A9ED",
+    "VpcPrivateSubnet1RouteTableAssociation70C59FA6",
+    "VpcPrivateSubnet2DefaultRoute060D2087",
+    "VpcPrivateSubnet2RouteTableAssociationA89CAD56"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/SearchStore/Indexer/DynamoDBEventSource:LlmServingStackChatStoreConversations530557EA/Resource"
+   }
+  },
+  "SearchStoreIndexerDynamoDBEventSourceLlmServingStackChatStoreMessages29EB8BB2A0CCF54E": {
+   "Type": "AWS::Lambda::EventSourceMapping",
+   "Properties": {
+    "BatchSize": 100,
+    "BisectBatchOnFunctionError": true,
+    "DestinationConfig": {
+     "OnFailure": {
+      "Destination": {
+       "Fn::GetAtt": [
+        "SearchStoreIndexerDlqAE61973A",
+        "Arn"
+       ]
+      }
+     }
+    },
+    "EventSourceArn": {
+     "Fn::GetAtt": [
+      "ChatStoreMessagesF3DB058A",
+      "StreamArn"
+     ]
+    },
+    "FunctionName": {
+     "Ref": "SearchStoreIndexerA83E0FCC"
+    },
+    "FunctionResponseTypes": [
+     "ReportBatchItemFailures"
+    ],
+    "MaximumBatchingWindowInSeconds": 1,
+    "MaximumRetryAttempts": 5,
+    "StartingPosition": "LATEST"
+   },
+   "DependsOn": [
+    "VpcPrivateSubnet1DefaultRouteBE02A9ED",
+    "VpcPrivateSubnet1RouteTableAssociation70C59FA6",
+    "VpcPrivateSubnet2DefaultRoute060D2087",
+    "VpcPrivateSubnet2RouteTableAssociationA89CAD56"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/SearchStore/Indexer/DynamoDBEventSource:LlmServingStackChatStoreMessages29EB8BB2/Resource"
+   }
+  },
+  "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C512MiBServiceRoleBA21DBC1": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+       ]
+      ]
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/Custom::CDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C512MiB/ServiceRole/Resource"
+   }
+  },
+  "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C512MiBServiceRoleDefaultPolicy96C3E726": {
+   "Type": "AWS::IAM::Policy",
+   "Properties": {
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": [
+        "s3:GetObject*",
+        "s3:GetBucket*",
+        "s3:List*"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::Join": [
+          "",
+          [
+           "arn:",
+           {
+            "Ref": "AWS::Partition"
+           },
+           ":s3:::cdk-hnb659fds-assets-527595306379-us-east-1"
+          ]
+         ]
+        },
+        {
+         "Fn::Join": [
+          "",
+          [
+           "arn:",
+           {
+            "Ref": "AWS::Partition"
+           },
+           ":s3:::cdk-hnb659fds-assets-527595306379-us-east-1/*"
+          ]
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "s3:GetObject*",
+        "s3:GetBucket*",
+        "s3:List*",
+        "s3:DeleteObject*",
+        "s3:PutObject",
+        "s3:PutObjectLegalHold",
+        "s3:PutObjectRetention",
+        "s3:PutObjectTagging",
+        "s3:PutObjectVersionTagging",
+        "s3:Abort*"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "FrontendSiteBucket177CEE8F",
+          "Arn"
+         ]
+        },
+        {
+         "Fn::Join": [
+          "",
+          [
+           {
+            "Fn::GetAtt": [
+             "FrontendSiteBucket177CEE8F",
+             "Arn"
+            ]
+           },
+           "/*"
+          ]
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "cloudfront:GetInvalidation",
+        "cloudfront:CreateInvalidation"
+       ],
+       "Effect": "Allow",
+       "Resource": "*"
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "PolicyName": "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C512MiBServiceRoleDefaultPolicy96C3E726",
+    "Roles": [
+     {
+      "Ref": "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C512MiBServiceRoleBA21DBC1"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/Custom::CDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C512MiB/ServiceRole/DefaultPolicy/Resource"
+   }
+  },
+  "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C512MiB6723FB92": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Architectures": [
+     "arm64"
+    ],
+    "Code": {
+     "S3Bucket": "cdk-hnb659fds-assets-527595306379-us-east-1",
+     "S3Key": "a12efc822af4855efaddc35cac5d42dfa7a132ded579c17dbca95a4a89d0db43.zip"
+    },
+    "Environment": {
+     "Variables": {
+      "AWS_CA_BUNDLE": "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem"
+     }
+    },
+    "Handler": "index.handler",
+    "Layers": [
+     {
+      "Ref": "FrontendDeploySiteAwsCliLayerFFF833BB"
+     }
+    ],
+    "MemorySize": 512,
+    "Role": {
+     "Fn::GetAtt": [
+      "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C512MiBServiceRoleBA21DBC1",
+      "Arn"
+     ]
+    },
+    "Runtime": "python3.13",
+    "Timeout": 900
+   },
+   "DependsOn": [
+    "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C512MiBServiceRoleDefaultPolicy96C3E726",
+    "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C512MiBServiceRoleBA21DBC1"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/Custom::CDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C512MiB/Resource",
+    "aws:asset:path": "asset.a12efc822af4855efaddc35cac5d42dfa7a132ded579c17dbca95a4a89d0db43",
+    "aws:asset:is-bundled": false,
+    "aws:asset:property": "Code"
    }
   },
   "Dashboard9E4231ED": {
@@ -1530,7 +3393,42 @@
          "LoadBalancerFullName"
         ]
        },
-       "\",{\"label\":\"internal ALB (inference)\",\"period\":60,\"stat\":\"p99\"}]],\"yAxis\":{}}}]}"
+       "\",{\"label\":\"internal ALB (inference)\",\"period\":60,\"stat\":\"p99\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":8,\"height\":6,\"x\":0,\"y\":18,\"properties\":{\"view\":\"timeSeries\",\"title\":\"Rate limiter: rejections\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[\"INFO7375/LLM\",\"RateLimited\",\"Service\",\"gateway\",{\"label\":\"429 token bucket\",\"period\":60,\"stat\":\"Sum\"}],[\"INFO7375/LLM\",\"ConcurrentRejected\",\"Service\",\"gateway\",{\"label\":\"409 one stream per user\",\"period\":60,\"stat\":\"Sum\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":8,\"height\":6,\"x\":8,\"y\":18,\"properties\":{\"view\":\"timeSeries\",\"title\":\"Tokens charged and refunded per minute\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[\"INFO7375/LLM\",\"TokensCharged\",\"Service\",\"gateway\",{\"label\":\"charged (estimate)\",\"period\":60,\"stat\":\"Sum\"}],[\"INFO7375/LLM\",\"TokensRefunded\",\"Service\",\"gateway\",{\"label\":\"refunded\",\"period\":60,\"stat\":\"Sum\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":8,\"height\":6,\"x\":16,\"y\":18,\"properties\":{\"view\":\"timeSeries\",\"title\":\"Actual / estimated tokens\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[\"INFO7375/LLM\",\"TokenEstimateRatio\",\"Service\",\"gateway\",{\"label\":\"p50\",\"period\":60,\"stat\":\"p50\"}],[\"INFO7375/LLM\",\"TokenEstimateRatio\",\"Service\",\"gateway\",{\"label\":\"p90\",\"period\":60,\"stat\":\"p90\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":8,\"height\":6,\"x\":0,\"y\":24,\"properties\":{\"view\":\"timeSeries\",\"title\":\"Search: requests and errors per minute\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[\"INFO7375/LLM\",\"SearchRequests\",\"Service\",\"gateway\",{\"label\":\"searches\",\"period\":60,\"stat\":\"Sum\"}],[\"INFO7375/LLM\",\"SearchErrors\",\"Service\",\"gateway\",{\"label\":\"503 search unavailable\",\"period\":60,\"stat\":\"Sum\"}],[\"INFO7375/LLM\",\"SearchRateLimited\",\"Service\",\"gateway\",{\"label\":\"429 search cap\",\"period\":60,\"stat\":\"Sum\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":8,\"height\":6,\"x\":8,\"y\":24,\"properties\":{\"view\":\"timeSeries\",\"title\":\"Search latency (ms, gateway)\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[\"INFO7375/LLM\",\"SearchLatencyMs\",\"Service\",\"gateway\",{\"label\":\"p50\",\"period\":60,\"stat\":\"p50\"}],[\"INFO7375/LLM\",\"SearchLatencyMs\",\"Service\",\"gateway\",{\"label\":\"p95\",\"period\":60,\"stat\":\"p95\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":8,\"height\":6,\"x\":16,\"y\":24,\"properties\":{\"view\":\"timeSeries\",\"title\":\"Indexer: stream lag (ms) and dead letters\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"metrics\":[[\"AWS/Lambda\",\"IteratorAge\",\"FunctionName\",\"",
+       {
+        "Ref": "SearchStoreIndexerA83E0FCC"
+       },
+       "\",{\"label\":\"iterator age max\",\"period\":60,\"stat\":\"Maximum\"}],[\"AWS/SQS\",\"ApproximateNumberOfMessagesVisible\",\"QueueName\",\"",
+       {
+        "Fn::GetAtt": [
+         "SearchStoreIndexerDlqAE61973A",
+         "QueueName"
+        ]
+       },
+       "\",{\"label\":\"DLQ messages\",\"period\":60,\"stat\":\"Maximum\",\"yAxis\":\"right\"}]],\"yAxis\":{}}}]}"
       ]
      ]
     },
@@ -1543,7 +3441,7 @@
   "CDKMetadata": {
    "Type": "AWS::CDK::Metadata",
    "Properties": {
-    "Analytics": "v2:deflate64:H4sIAAAAAAAA/31SXW/bMAz8LX1XtC0t0L3moysCFJ3hFH0taIV1uDiSIVIJAsP/fbQdJ9kG7EnH40k6njS108fv9usdHHniNrtJRYVt1gJuZ5T6aNBNbfNeO7P49O/ZwmSpqMitU+FROu6K8pAE36Co8MpfuRlzcARCwV/EHXhaZd3yCvIMgkc4mSzSQeH14JUXjIpHweDkXM1EvW736MWs0aVIcnqOIdW9h/8SK19GZP6Hf+rp1qBj2yyqxHp7JxrhD4gldFPxbomf5Gmc6W8meAHyGG+48941xgO5IacBtobv7Ty5HcocGA3B3jZ5GLLs1yxo7v3wA+oMxg9gRmG7DLozrvZQdkFrbNqzOdaBSUI89UdWodSBXkJ5iWPEelQFLOSqAJsCKvCOfHnQh5/Vtd7Vv9qL9uZ9b4jjj/pWR5qSP2tGfNN/0wj0LUcPN2Vr1EDaHEHc1jZL4G0RIG461aVoW5MjhxQ1vX5S/aqlmu1EP5PUSVqTnWQb/Jd7++3BPt79YqJJTF5ojzYf1t+bj1zY9QIAAA=="
+    "Analytics": "v2:deflate64:H4sIAAAAAAAA/5VUXW/TMBT9LeuzZ2BDGuKta7up0mClhb0gVDnOXerVsYM/WqIo/51rO0mzDZB4yvG5H7m+91xf0IurD/TtGTvac57vz6XIaLNxjO8JUtsG+AVtHipOZo/qYTUjK59JwTc+U+ACd0Jr7R18ZZmEE3/iptZqLpgTWg3OASyWq/D5zNwtc3BkNVkZcUB4SrxUDgzi3iFV0p2mDmvdlaAc6RgsdqHySgvlOtfhuAHujXD1rdG+ilX+k1iqwoC1r/hFpFsC3NJmJr3F+oJTD2+YKVi4t93P4VEo0d/6JaOVY0KBGXFd7AbMQfDUyQRbYi9pc+35Htw1s0ASDB4JfW8mpfgl1OTjZDzMMEWMjCZLk+vUOz0HCQ7usyfgzk7aH12+lcbx1qes6fwfuVMAKshBmEpI3RLBStqsdZJG/J7+k1Doptkya8FZOteYySxLVgTd4CXRRtdQaSucNnW8vtQFdv9OF8PseoypJLNOcKlZnjHJFBeqOKCOp1WF/4oivEPbdbSl2T07j/0EjlR1Pj0e2b/ivFCafQ3j4x+yrH1qwfjcEizU548G1UCbOVqMyHwUw+by3ohCqCnnKLggF6NliP8LPQ4Oetk2OVRS12EQ3XjmA0G6ZscOt0SyMssZ6hmrYzWYBzA21oC9Q6VodeMVTxLtAboOeHHAlBvtDYdPrKowKG73KxZvqwvUuqbNNwtmpVPlA+7BXJe4GmNTx/THmRSQNvw505K8VqzUOb5jw2sUwaALfDCAdpsFRoYeBoroCpQFZvjOpp3DcQxlJIRd/Ymy++LBx8QRdBM8Msd3GMLsLtPM5DGqP7QtWYONnSCx47ghRewSvhm6HGxhP3qcRrKVYRxb3DUuBZ0eLd4zTuhF6Mrog8jBxO0IGvGu8tiOVe12Wr25pO/e06uzJyvEufHKiRLoOn1/A9GyQ3EEBgAA"
    },
    "Metadata": {
     "aws:cdk:path": "LlmServingStack/CDKMetadata/Default"
@@ -1551,6 +3449,35 @@
   }
  },
  "Outputs": {
+  "AppUrl": {
+   "Value": {
+    "Fn::Join": [
+     "",
+     [
+      "https://",
+      {
+       "Fn::GetAtt": [
+        "FrontendCdnE1D1B4D8",
+        "DomainName"
+       ]
+      }
+     ]
+    ]
+   }
+  },
+  "UserPoolId": {
+   "Value": {
+    "Ref": "AuthUserPool8115E87F"
+   }
+  },
+  "UserPoolClientId": {
+   "Value": {
+    "Ref": "AuthUserPoolWebClient147E4E38"
+   }
+  },
+  "CognitoDomain": {
+   "Value": "https://capstone-chat-1ecf2dc6fd.auth.us-east-1.amazoncognito.com"
+  },
   "PublicAlbDns": {
    "Value": {
     "Fn::GetAtt": [
@@ -1578,6 +3505,27 @@
      "InferenceService1C7A7625",
      "Name"
     ]
+   }
+  },
+  "SearchDomainEndpoint": {
+   "Value": {
+    "Fn::Join": [
+     "",
+     [
+      "https://",
+      {
+       "Fn::GetAtt": [
+        "SearchStoreDomainA736BBB2",
+        "DomainEndpoint"
+       ]
+      }
+     ]
+    ]
+   }
+  },
+  "SearchIndexerName": {
+   "Value": {
+    "Ref": "SearchStoreIndexerA83E0FCC"
    }
   },
   "DashboardUrl": {

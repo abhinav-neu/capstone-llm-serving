@@ -1,8 +1,12 @@
 """INFO7375 capstone: LLM serving stack ("Design Claude" core).
 
 Architecture:
-  Internet -> public ALB :80 -> Gateway (FastAPI, Fargate) -> internal ALB :8080
-           -> Inference (llama.cpp llama-server, Fargate, CPU only)
+  Browser -> CloudFront -> S3 (React SPA)
+                       -> /api/* -> public ALB :80 (CloudFront only) -> Gateway (FastAPI, Fargate)
+  Gateway -> Cognito JWKS (sign-in), DynamoDB (chats), Valkey (per-user token buckets)
+          -> OpenSearch (chat search; filled from the DynamoDB streams by an indexer Lambda)
+          -> internal ALB :8080 -> Inference (llama.cpp llama-server, Fargate, CPU only)
+  See docs/DESIGN.md.
 
 The model file (GGUF) lives in an S3 bucket that is NOT managed by this stack,
 so it survives cdk destroy and you do not re-upload ~1.3 GB every session.
@@ -13,6 +17,7 @@ Every value marked SPEC: is a design decision. Override any of them at deploy
 time without editing this file, for example:
   cdk deploy -c inference_slots=1 -c alb_idle_timeout_s=15
 """
+import hashlib
 import os
 
 from aws_cdk import (
@@ -29,6 +34,12 @@ from aws_cdk import (
     aws_s3 as s3,
 )
 from constructs import Construct
+
+from auth import Auth
+from chat_store import ChatStore
+from frontend import ORIGIN_VERIFY_HEADER, Frontend
+from rate_limit_store import RateLimitStore
+from search_store import SearchStore
 
 # Explicit mapping: CDK construct name -> services/ directory.
 # Do not derive directory names with string manipulation (see Week 4 notes).
@@ -60,6 +71,21 @@ DEFAULTS = {
     # Network / lifecycle
     "alb_idle_timeout_s": "60",       # SPEC: applies to BOTH ALBs
     "health_grace_s": "240",          # SPEC: seconds before ECS trusts health checks
+    # Chat app (docs/DESIGN.md)
+    "user_bucket_tokens": "6000",     # SPEC: per-user token bucket capacity
+    "user_refill_per_min": "3000",    # SPEC: per-user refill, tokens per minute
+    "max_output_tokens": "512",       # SPEC: server-side cap on max_tokens
+    "loadtest_route": "off",          # SPEC: on = /v1/chat open for load tests (user_id from body)
+    "expose_debug": "false",          # SPEC: /debug/* on the public path
+    "cache_name": "llm-ratelimit",    # ElastiCache Serverless cache name
+    "search_instance_type": "t3.small.search",  # SPEC: OpenSearch data node (1 node)
+    "search_volume_gb": "10",         # SPEC: gp3 volume per node
+    # CloudFront origin-facing managed prefix list. This id is for us-east-1; look up another
+    # region's with: aws ec2 describe-managed-prefix-lists --filters
+    #   Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing
+    "cloudfront_prefix_list_id": "pl-3b927c52",
+    "public_alb_access": "open",      # open = ALB reachable from the internet too (load tests);
+                                      # cloudfront = only CloudFront (prefix list + secret header)
 }
 
 
@@ -86,6 +112,8 @@ class LlmServingStack(Stack):
         # Network
         # ------------------------------------------------------------------
         vpc = ec2.Vpc(self, "Vpc", max_azs=2, nat_gateways=1)
+        # Free gateway endpoint: DynamoDB traffic from the gateway skips the NAT gateway.
+        vpc.add_gateway_endpoint("DynamoDbEndpoint", service=ec2.GatewayVpcEndpointAwsService.DYNAMODB)
         cluster = ecs.Cluster(self, "Cluster", vpc=vpc, container_insights=True)
 
         x86 = ecs.RuntimePlatform(
@@ -222,7 +250,7 @@ class LlmServingStack(Stack):
             memory_limit_mib=ctx_int("gateway_memory"),
             runtime_platform=x86,
         )
-        gw_task.add_container(
+        gw_container = gw_task.add_container(
             "Gateway",
             image=image_for("Gateway"),
             essential=True,
@@ -232,7 +260,14 @@ class LlmServingStack(Stack):
                 "SAFETY_MODE": ctx("safety_mode"),
                 "ENABLE_THINKING": ctx("enable_thinking"),
                 "METRIC_NAMESPACE": METRIC_NAMESPACE,
-                "EXPOSE_DEBUG": "true",
+                "EXPOSE_DEBUG": ctx("expose_debug"),
+                "REGION": self.region,
+                # Prompt trimming uses one slot's context, so it cannot drift from llama-server.
+                "SLOT_CTX": str(ctx_int("inference_ctx") // ctx_int("inference_slots")),
+                "MAX_OUTPUT_TOKENS": ctx("max_output_tokens"),
+                "USER_BUCKET_TOKENS": ctx("user_bucket_tokens"),
+                "USER_REFILL_PER_MIN": ctx("user_refill_per_min"),
+                "LOADTEST_ROUTE": ctx("loadtest_route"),
             },
             port_mappings=[ecs.PortMapping(container_port=8000)],
             logging=ecs.LogDrivers.aws_logs(stream_prefix="gateway", log_group=log_group("Gateway")),
@@ -261,17 +296,90 @@ class LlmServingStack(Stack):
             internet_facing=True,
             idle_timeout=idle_timeout,
         )
+        # CloudFront reaches the public ALB with a shared secret header. With
+        # public_alb_access=cloudfront, nothing else can: the security group admits only
+        # CloudFront's origin-facing prefix list and requests without the header get 403.
+        # With public_alb_access=open, the ALB also takes direct traffic from the internet
+        # (load tests, scripts); /api/* still requires a Cognito token.
+        alb_open = ctx("public_alb_access") == "open"
+        origin_secret = self.node.try_get_context("origin_verify_secret") or hashlib.sha256(
+            "{}/{}/{}/origin-verify".format(
+                os.environ.get("CDK_DEFAULT_ACCOUNT", ""), self.stack_name, self.node.addr
+            ).encode()
+        ).hexdigest()
+        if alb_open:
+            public_alb.connections.allow_from(ec2.Peer.any_ipv4(), ec2.Port.tcp(80), "Internet (direct access)")
+        else:
+            public_alb.connections.allow_from(
+                ec2.Peer.prefix_list(ctx("cloudfront_prefix_list_id")),
+                ec2.Port.tcp(80),
+                "CloudFront origin-facing only",
+            )
         public_listener = public_alb.add_listener(
-            "PublicListener", port=80, protocol=elbv2.ApplicationProtocol.HTTP, open=True
+            "PublicListener",
+            port=80,
+            protocol=elbv2.ApplicationProtocol.HTTP,
+            open=False,
+            default_action=elbv2.ListenerAction.fixed_response(
+                403, content_type="text/plain", message_body="Forbidden"
+            ),
         )
-        public_listener.add_targets(
+        gateway_targets = public_listener.add_targets(
             "GatewayTargets",
+            priority=10,
+            conditions=[elbv2.ListenerCondition.http_header(ORIGIN_VERIFY_HEADER, [origin_secret])],
             port=8000,
             protocol=elbv2.ApplicationProtocol.HTTP,
             targets=[gw_service.load_balancer_target(container_name="Gateway", container_port=8000)],
-            health_check=elbv2.HealthCheck(path="/health", interval=Duration.seconds(15)),
+            health_check=elbv2.HealthCheck(path="/api/health", interval=Duration.seconds(15)),
             deregistration_delay=Duration.seconds(30),
         )
+        if alb_open:
+            # No conditions: this replaces the listener's default 403 with a forward.
+            public_listener.add_action("DirectAccess", action=elbv2.ListenerAction.forward([gateway_targets]))
+
+        # ------------------------------------------------------------------
+        # Chat app: front end, sign-in, conversation store, rate limiter
+        # ------------------------------------------------------------------
+        frontend = Frontend(
+            self,
+            "Frontend",
+            api_domain_name=public_alb.load_balancer_dns_name,
+            origin_secret=origin_secret,
+            origin_timeout_s=ctx_int("alb_idle_timeout_s"),
+        )
+        domain_prefix = self.node.try_get_context("cognito_domain_prefix") or "capstone-chat-{}".format(
+            hashlib.sha256(
+                (os.environ.get("CDK_DEFAULT_ACCOUNT", "") + self.node.addr).encode()
+            ).hexdigest()[:10]
+        )
+        auth = Auth(self, "Auth", app_url=frontend.url, domain_prefix=domain_prefix)
+        chat_store = ChatStore(self, "ChatStore")
+        rate_limits = RateLimitStore(self, "RateLimitStore", vpc=vpc, cache_name=ctx("cache_name"))
+        search = SearchStore(
+            self,
+            "SearchStore",
+            vpc=vpc,
+            conversations=chat_store.conversations,
+            messages=chat_store.messages,
+            instance_type=ctx("search_instance_type"),
+            volume_gb=ctx_int("search_volume_gb"),
+        )
+
+        chat_store.grant_gateway(gw_task.task_role)
+        rate_limits.grant_connect(gw_task.task_role)
+        rate_limits.allow_from(gw_sg)
+        search.grant_search(gw_task.task_role)
+        search.allow_from(gw_sg)
+        for name, value in {
+            **auth.gateway_environment(),
+            **chat_store.environment(),
+            **rate_limits.environment(),
+            **search.environment(),
+        }.items():
+            gw_container.add_environment(name, value)
+
+        frontend.deploy_site({**auth.frontend_config(), "apiBase": "/api"})
 
         # ------------------------------------------------------------------
         # Dashboard
@@ -343,14 +451,74 @@ class LlmServingStack(Stack):
                 width=24,
             ),
         )
+        dashboard.add_widgets(
+            cw.GraphWidget(
+                title="Rate limiter: rejections",
+                left=[
+                    llm_metric("RateLimited", "Sum", "429 token bucket"),
+                    llm_metric("ConcurrentRejected", "Sum", "409 one stream per user"),
+                ],
+                width=8,
+            ),
+            cw.GraphWidget(
+                title="Tokens charged and refunded per minute",
+                left=[
+                    llm_metric("TokensCharged", "Sum", "charged (estimate)"),
+                    llm_metric("TokensRefunded", "Sum", "refunded"),
+                ],
+                width=8,
+            ),
+            cw.GraphWidget(
+                title="Actual / estimated tokens",
+                left=[
+                    llm_metric("TokenEstimateRatio", "p50", "p50"),
+                    llm_metric("TokenEstimateRatio", "p90", "p90"),
+                ],
+                width=8,
+            ),
+        )
+
+        dashboard.add_widgets(
+            cw.GraphWidget(
+                title="Search: requests and errors per minute",
+                left=[
+                    llm_metric("SearchRequests", "Sum", "searches"),
+                    llm_metric("SearchErrors", "Sum", "503 search unavailable"),
+                    llm_metric("SearchRateLimited", "Sum", "429 search cap"),
+                ],
+                width=8,
+            ),
+            cw.GraphWidget(
+                title="Search latency (ms, gateway)",
+                left=[
+                    llm_metric("SearchLatencyMs", "p50", "p50"),
+                    llm_metric("SearchLatencyMs", "p95", "p95"),
+                ],
+                width=8,
+            ),
+            cw.GraphWidget(
+                title="Indexer: stream lag (ms) and dead letters",
+                left=[search.indexer.metric("IteratorAge", statistic="Maximum", period=Duration.minutes(1),
+                                            label="iterator age max")],
+                right=[search.dlq.metric_approximate_number_of_messages_visible(period=Duration.minutes(1),
+                                                                             label="DLQ messages")],
+                width=8,
+            ),
+        )
 
         # ------------------------------------------------------------------
         # Outputs
         # ------------------------------------------------------------------
+        CfnOutput(self, "AppUrl", value=frontend.url)
+        CfnOutput(self, "UserPoolId", value=auth.user_pool.user_pool_id)
+        CfnOutput(self, "UserPoolClientId", value=auth.client.user_pool_client_id)
+        CfnOutput(self, "CognitoDomain", value=auth.domain_url)
         CfnOutput(self, "PublicAlbDns", value=public_alb.load_balancer_dns_name)
         CfnOutput(self, "ClusterName", value=cluster.cluster_name)
         CfnOutput(self, "GatewayServiceName", value=gw_service.service_name)
         CfnOutput(self, "InferenceServiceName", value=inf_service.service_name)
+        CfnOutput(self, "SearchDomainEndpoint", value=search.endpoint)
+        CfnOutput(self, "SearchIndexerName", value=search.indexer.function_name)
         CfnOutput(
             self,
             "DashboardUrl",

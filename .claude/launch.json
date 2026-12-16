@@ -1,0 +1,38 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "fake-llama",
+      "runtimeExecutable": "/private/tmp/claude-501/s/348388977739/scratchpad/gwvenv/bin/uvicorn",
+      "runtimeArgs": [
+        "--app-dir",
+        "/private/tmp/claude-501/s/348388977739/scratchpad/fake",
+        "fake_llama:app",
+        "--port",
+        "8081"
+      ],
+      "port": 8081
+    },
+    {
+      "name": "gateway",
+      "runtimeExecutable": "/bin/sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Users/abhinavsetty/Documents/Northeastern/System-design/W12L1/capstone-llm-serving/services/gateway && AUTH_MODE=off INFERENCE_URL=http://localhost:8081 REDIS_URL=redis://localhost:6379/15 USER_BUCKET_TOKENS=3000 USER_REFILL_PER_MIN=1500 EMIT_METRICS=false exec /private/tmp/claude-501/s/348388977739/scratchpad/gwvenv/bin/uvicorn main:app --port 8000"
+      ],
+      "port": 8000
+    },
+    {
+      "name": "site",
+      "runtimeExecutable": "/private/tmp/claude-501/s/348388977739/scratchpad/gwvenv/bin/uvicorn",
+      "runtimeArgs": [
+        "--app-dir",
+        "/private/tmp/claude-501/s/348388977739/scratchpad/fake",
+        "siteproxy:app",
+        "--port",
+        "5180"
+      ],
+      "port": 5180
+    }
+  ]
+}

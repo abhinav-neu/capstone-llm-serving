@@ -2,7 +2,7 @@ FROM --platform=linux/amd64 python:3.12-slim
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY main.py .
+COPY *.py ./
 EXPOSE 8000
 # ONE uvicorn worker on purpose. The gateway is async and I/O bound, and any
 # per-process state you add would be duplicated per worker (the Week 3

@@ -7,7 +7,7 @@
 # Little's Law: 0.5/s x 25.8 s = about 13 slots needed, only 4 exist.
 # In 60 s the server completes about 9 requests; about 21 are left queued
 # when Artillery stops sending, and the backlog takes about 2-3 minutes to
-# drain. Wait until /debug/slots shows all slots idle before the next run.
+# drain. Wait until SlotsBusy on the dashboard is back to 0 before the next run.
 #
 # Run: artillery run --target http://$ALB_DNS load-test/load-test.yml
 config:
@@ -17,7 +17,7 @@ config:
   phases:
     - name: "collapse"
       duration: 60
-      arrivalCount: 30
+      arrivalCount: 20
   payload:
     path: "prompts.csv"
     fields:

@@ -16,8 +16,8 @@ config:
     timeout: 180
   phases:
     - name: "containment"
-      duration: 240
-      arrivalCount: 12
+      duration: 120
+      arrivalCount: 10
   payload:
     path: "prompts.csv"
     fields:

@@ -1,0 +1,50 @@
+# CHAT API test: the signed-in app's path (/api/*) with the per-user token bucket.
+#
+# Needs the deployed stack's load-test switch on (cdk.json "loadtest_route": "on"): requests
+# without a token are then let in as user "loadtest-<X-Loadtest-User>". Each virtual user
+# picks one of 5 load-test users, so users send faster than their bucket refills
+# (6000 tokens, +3000/min; one turn costs about 560 up front) and the limiter shows up as
+# 429 (out of tokens) and 409 (that user already has an answer streaming).
+#
+# Run: artillery run --target http://$ALB_DNS load-test/load-test-api.yml
+config:
+  target: "http://localhost:8000"
+  http:
+    timeout: 180
+  phases:
+    - name: "warm"
+      duration: 60
+      arrivalRate: 1
+    - name: "pressure"
+      duration: 120
+      arrivalRate: 2
+  payload:
+    path: "prompts.csv"
+    fields:
+      - "prompt"
+    order: sequence
+    skipHeader: true
+  variables:
+    user:
+      - "vu-1"
+      - "vu-2"
+      - "vu-3"
+      - "vu-4"
+      - "vu-5"
+scenarios:
+  - name: "new chat, first message"
+    flow:
+      - post:
+          url: "/api/conversations"
+          headers:
+            X-Loadtest-User: "{{ user }}"
+          json: {}
+          capture:
+            json: "$.conversation_id"
+            as: "cid"
+      - post:
+          url: "/api/conversations/{{ cid }}/messages"
+          headers:
+            X-Loadtest-User: "{{ user }}"
+          json:
+            content: "{{ prompt }}"
