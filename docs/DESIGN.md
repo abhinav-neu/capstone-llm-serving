@@ -193,6 +193,78 @@ The new resources are four constructs added to the existing `LlmServingStack` in
 
 The gateway's routes move under `/api` (`/api/health`, `/api/conversations`, and so on), so the CloudFront path pattern reaches them without a rewrite. The ALB health check moves to `/api/health`.
 
+## GPU inference option
+
+`cdk deploy -c inference_compute=gpu` (with `-c gpu_instance_type=g4dn.xlarge`, the default) moves llama-server from Fargate to an ECS service on EC2 GPU instances. Everything else in the stack is unchanged: the gateway, the internal ALB and its target group, the model fetcher, the slots and context (`inference_slots`, `inference_ctx`), and the dashboards. `inference_compute=cpu` (the default) deploys exactly the Fargate service as before.
+
+**Why EC2 and not Fargate.** Fargate has no GPUs, so a GPU task needs EC2 capacity. ECS still schedules it, with the same task-definition model, logs and Exec, so only the capacity changes.
+
+| Piece | CPU (default) | GPU |
+|---|---|---|
+| Capacity | Fargate, 4 vCPU / 8 GiB | Auto Scaling group of `gpu_instance_type` (g4dn.xlarge: 1 NVIDIA T4 16 GB, 4 vCPU, 16 GiB), ECS GPU AMI (Amazon Linux 2023 with the NVIDIA driver), launch template, encrypted 60 GB gp3 disk, IMDSv2 |
+| Placement | Fargate launch type | ECS capacity provider over the Auto Scaling group (managed scaling, 1 instance per task, one spare allowed for deploys) |
+| Task | `FargateTaskDefinition` | `Ec2TaskDefinition`, `awsvpc` networking (own ENI and `InferenceSg`, so the ALB still targets it by IP); llama-server reserves 1 GPU and 12 GiB |
+| Image | `llama.cpp:server-b12973` | `llama.cpp:server-cuda12-b12973` (same build, CUDA 12, runs on any driver from 525 up); `--n-gpu-layers 99` puts every layer on the GPU |
+| Deploys | Fargate rolling | 100% / 200% rolling with circuit-breaker rollback; the spare instance lets the new task start before the old one stops |
+| Health grace | 240 s | 480 s (`gpu_health_grace_s`): pulling the multi-GB CUDA image plus the warm-up below take about 4 minutes |
+
+Switching between the modes replaces only the inference service and task definition. CloudFormation creates the new service first, it registers in the same target group, and then the old one is removed.
+
+**Cold start: CUDA JIT warm-up.** The prebuilt CUDA image ships its kernels as PTX, so the NVIDIA driver compiles them for the T4 the first time each one runs. That took minutes. llama-server reported healthy after about 65 s, but the first long prompt then took about 120 s. In the first GPU test that caused one ALB 504 at the 60 s idle timeout, and a 24.8 s time to first token on another request. The fix is in `entrypoint.sh` and only runs when `LLAMA_GPU_LAYERS` is set:
+
+1. Start llama-server on `127.0.0.1:18080`, which the ALB cannot reach.
+2. Send it one long prompt, then `inference_slots` requests at once, which compiles every kernel the real traffic uses.
+3. Stop it and `exec` the real server on port 8080.
+
+The compiled kernels go to `CUDA_CACHE_PATH` on a host volume (`/var/cache/llama-cuda`). A task that later starts on the same instance skips most of the compiling. Port 8080 stays closed until warm-up is done, so the target group never sends a request to a cold server.
+
+### Measured: CPU Fargate vs GPU g4dn.xlarge
+
+`scripts/measure_throughput.py --slots 4 --max-tokens 200 --repeats 3` through the public ALB `/v1/chat`. Same model (Qwen3.5-2B Q4_K_M), same 4 slots and 8192-token context.
+
+| | CPU Fargate 4 vCPU / 8 GiB | GPU g4dn.xlarge (T4) | Change |
+|---|---|---|---|
+| Single request: tokens/s | 13.1 | 116.1 | 8.9x |
+| Single request: time to first token | 115 ms | 43 ms | 2.7x |
+| Single request: seconds for 200 tokens | 15.5 s | 1.8 s | 8.6x |
+| 4 at once: tokens/s per request | 8.5 | 65.2 | 7.7x |
+| 4 at once: aggregate tokens/s | 32.6 | 246.4 | 7.6x |
+| Max sustainable rate, 4 slots (Little's Law) | 0.16 req/s | 1.23 req/s | 7.7x |
+| Price (on-demand, us-east-1) | $0.198/h (~$144/month) | $0.526/h (~$384/month) + ~$5/month EBS | 2.7x |
+| Cost per 1M output tokens at full load | $1.68 | $0.59 | 2.8x cheaper |
+
+Through the gateway (`/api/conversations/{id}/messages`, the UI's path), the GPU answered at 108 tokens/s with a 103 ms time to first token. Rate limiting, history trimming and the leak guard (`[withheld]` redaction) worked unchanged.
+
+Rollout with the warm-up: in the third GPU deploy, the fetcher downloaded the 1.28 GB model in 3.8 s. The warm server was ready at 80 s and the warm-up finished at 228 s. The real server then loaded in 1.8 s using the cached kernels. A probe sent 93 `/v1/chat` requests, one every 5 s, through the whole deploy: none failed, the median was 0.12 s and the slowest 0.35 s.
+
+**Caveats.**
+- The GPU is cheaper per token only when it is busy. At low traffic it costs 2.7x more per hour than the CPU task. For a demo with a handful of users, CPU is enough and cheaper; GPU makes sense once requests often queue for slots.
+- During a rolling deploy managed scaling starts a second g4dn for the new task, so a deploy briefly costs two instances. Afterwards the spare scales in once capacity reservation has been below 100% for about 15 minutes. Several deploys in a row keep it running.
+- G instances need a vCPU quota. This account has 8 (two g4dn.xlarge), which covers one task plus the deploy spare. More tasks need a quota increase.
+- A replacement instance has an empty CUDA cache, so its first start pays the full warm-up of about 4 minutes. That is inside the 480 s health grace, and the old task keeps serving meanwhile.
+- Each deploy of a new slot count runs the warm-up again, because the warm-up sends one request per slot.
+
+### Measured: more slots on the GPU
+
+`-c inference_slots=N -c inference_ctx=N*2048`, so every slot keeps 2048 tokens. Same script, `--slots N --max-tokens 200 --repeats 3`. Every request succeeded in every run.
+
+| Version | Single req tok/s | Aggregate tok/s | Per-request tok/s at full load | TTFT at full load | Seconds per request at full load | Max req/s (Little's Law) | GPU memory | $ per 1M tokens at full load |
+|---|---|---|---|---|---|---|---|---|
+| CPU Fargate, 4 slots | 13.1 | 32.6 | 8.5 | — | 24.4 s | 0.16 | — | $1.68 |
+| GPU T4, 4 slots | 116.1 | 246.4 | 65.2 | 88 ms | 3.2 s | 1.23 | 1.6 GB | $0.59 |
+| GPU T4, 8 slots | 121.6 | 300.3 | 40.1 | 224 ms | 5.3 s | 1.51 | — | $0.49 |
+| GPU T4, 16 slots | 116.2 | 436.1 | 30.5 | 636 ms | 7.3 s | 2.19 | 2.1 GB of 15 GB | $0.34 |
+| GPU T4, 32 slots | 118.5 | 488.3 | 17.2 | 1224 ms | 13.0 s | 2.45 | 2.8 GB of 15 GB | $0.30 |
+
+What it shows:
+- Total throughput keeps rising with more slots: 16 slots give 1.8x the total of 4 slots, and 13x the CPU. The GPU batches the slots into one forward pass, so it gets more done per step. Even so, 16 slots reach only 23% of 16 × the single-request speed.
+- Each user's experience gets worse as slots fill. At 16 busy slots, a request streams at 30 tokens/s and waits 0.6 s for its first token. That is still 2.3x faster than one request alone on CPU.
+- Memory is not the limit. A 2B model's KV cache is small, and 16 slots use 2.1 GB of the T4's 15 GB. The limit is GPU compute.
+- 32 slots is past the knee. A curve fitted to the 4/8/16 runs (each GPU step ≈ 9.5 ms + 1.46 ms per slot) predicted about 18 tokens/s per user and a 1.3 s first token at 32. The measured 17.2 tokens/s and 1.2 s match, and the measured step time (58 ms) matches the fit (56 ms). The aggregate came in lower (488 against ~570 predicted), because with 32 prompts arriving at once, prefill takes about 1.2 s of each 13 s request. Going from 16 to 32 slots added 12% throughput, while each user's speed fell 44% and the first-token wait doubled.
+- Scaling efficiency, aggregate ÷ (slots × single-request speed): 53% at 4 slots, 31% at 8, 23% at 16, 13% at 32.
+- Choosing: 4 slots when per-request speed matters most and traffic is low. 16 is the best balance for many concurrent users: it is close to the ceiling, streams at 30 tokens/s per user and waits 0.6 s for the first token. 32 only when the number of concurrent users matters more than how fast each one streams. The single-request speed is the same at every setting, so idle slots cost nothing.
+- The 8-slot run is one sample of 3 repeats. Its aggregate (+22% over 4 slots) is lower than the 4 → 16 trend suggests, so treat small differences as noise.
+
 ## Search
 
 A search box in the sidebar finds the caller's chats by keyword, across titles, their own messages and the model's answers. Full feature write-up: https://claude.ai/artifact/LqY6WaxTZovuyxv6kdxTBR

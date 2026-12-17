@@ -91,16 +91,16 @@
         }
       }
     },
-    "2297cabf35d05fdb4cb842112078ee49a0bbdce281c30ed159cfaa4d3d6bdb1d": {
+    "f2042f67ace18c6ba49227f90fde4ae5a709738e60301b51461a462409de968c": {
       "displayName": "LlmServingStack Template",
       "source": {
         "path": "LlmServingStack.template.json",
         "packaging": "file"
       },
       "destinations": {
-        "527595306379-us-east-1-072eddeb": {
+        "527595306379-us-east-1-8204620d": {
           "bucketName": "cdk-hnb659fds-assets-527595306379-us-east-1",
-          "objectKey": "2297cabf35d05fdb4cb842112078ee49a0bbdce281c30ed159cfaa4d3d6bdb1d.json",
+          "objectKey": "f2042f67ace18c6ba49227f90fde4ae5a709738e60301b51461a462409de968c.json",
           "region": "us-east-1",
           "assumeRoleArn": "arn:${AWS::Partition}:iam::527595306379:role/cdk-hnb659fds-file-publishing-role-527595306379-us-east-1"
         }
@@ -108,46 +108,49 @@
     }
   },
   "dockerImages": {
-    "064b371e35d66ee918318351313e8bfe77dced74792174eb0d2e63bbbb7a20ef": {
-      "displayName": "InferenceTask/ModelFetcher/AssetImage",
+    "518885ac299919fed0a359599dc514f91c83498fc675cf1af6b3506e499aae36": {
+      "displayName": "InferenceGpuTask/ModelFetcher/AssetImage",
       "source": {
-        "directory": "asset.064b371e35d66ee918318351313e8bfe77dced74792174eb0d2e63bbbb7a20ef",
+        "directory": "asset.518885ac299919fed0a359599dc514f91c83498fc675cf1af6b3506e499aae36",
+        "dockerFile": "Dockerfile",
         "platform": "linux/amd64"
       },
       "destinations": {
-        "527595306379-us-east-1-f4a0eb9d": {
+        "527595306379-us-east-1-2ec56300": {
           "repositoryName": "cdk-hnb659fds-container-assets-527595306379-us-east-1",
-          "imageTag": "064b371e35d66ee918318351313e8bfe77dced74792174eb0d2e63bbbb7a20ef",
+          "imageTag": "518885ac299919fed0a359599dc514f91c83498fc675cf1af6b3506e499aae36",
           "region": "us-east-1",
           "assumeRoleArn": "arn:${AWS::Partition}:iam::527595306379:role/cdk-hnb659fds-image-publishing-role-527595306379-us-east-1"
         }
       }
     },
-    "815b3474616b324e4e22d740d7e753d12dcf00018223e43638a80d9c496f80c9": {
-      "displayName": "InferenceTask/Inference/AssetImage",
+    "69f80774c6b3235d2579c299dd7f534283608f08e1c733c57aa9612b914b3caf": {
+      "displayName": "InferenceGpuTask/Inference/AssetImage",
       "source": {
-        "directory": "asset.815b3474616b324e4e22d740d7e753d12dcf00018223e43638a80d9c496f80c9",
+        "directory": "asset.69f80774c6b3235d2579c299dd7f534283608f08e1c733c57aa9612b914b3caf",
+        "dockerFile": "Dockerfile.cuda",
         "platform": "linux/amd64"
       },
       "destinations": {
-        "527595306379-us-east-1-948325d3": {
+        "527595306379-us-east-1-d19d7bba": {
           "repositoryName": "cdk-hnb659fds-container-assets-527595306379-us-east-1",
-          "imageTag": "815b3474616b324e4e22d740d7e753d12dcf00018223e43638a80d9c496f80c9",
+          "imageTag": "69f80774c6b3235d2579c299dd7f534283608f08e1c733c57aa9612b914b3caf",
           "region": "us-east-1",
           "assumeRoleArn": "arn:${AWS::Partition}:iam::527595306379:role/cdk-hnb659fds-image-publishing-role-527595306379-us-east-1"
         }
       }
     },
-    "baf032a35452010e3b4355db77b3a39ebac87c34b0d14c2efdf121f7fa1b2ab2": {
+    "d5b8422b5b2e46b68efe4dbe0373f66572bd38fb354c285c22b48a57e9c70946": {
       "displayName": "GatewayTask/Gateway/AssetImage",
       "source": {
-        "directory": "asset.baf032a35452010e3b4355db77b3a39ebac87c34b0d14c2efdf121f7fa1b2ab2",
+        "directory": "asset.d5b8422b5b2e46b68efe4dbe0373f66572bd38fb354c285c22b48a57e9c70946",
+        "dockerFile": "Dockerfile",
         "platform": "linux/amd64"
       },
       "destinations": {
-        "527595306379-us-east-1-e9fbfcc7": {
+        "527595306379-us-east-1-07eec237": {
           "repositoryName": "cdk-hnb659fds-container-assets-527595306379-us-east-1",
-          "imageTag": "baf032a35452010e3b4355db77b3a39ebac87c34b0d14c2efdf121f7fa1b2ab2",
+          "imageTag": "d5b8422b5b2e46b68efe4dbe0373f66572bd38fb354c285c22b48a57e9c70946",
           "region": "us-east-1",
           "assumeRoleArn": "arn:${AWS::Partition}:iam::527595306379:role/cdk-hnb659fds-image-publishing-role-527595306379-us-east-1"
         }

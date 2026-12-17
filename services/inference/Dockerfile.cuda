@@ -1,0 +1,8 @@
+# GPU build of llama-server (deploy with: cdk deploy -c inference_compute=gpu).
+# Same llama.cpp build as the CPU image (b12973), compiled against CUDA 12. CUDA 12 works on
+# any NVIDIA driver from 525 up, so it runs on the ECS GPU AMI whatever driver it ships.
+# The ECS GPU AMI's container runtime injects the driver into the container at start.
+FROM --platform=linux/amd64 ghcr.io/ggml-org/llama.cpp:server-cuda12-b12973
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+ENTRYPOINT ["/entrypoint.sh"]

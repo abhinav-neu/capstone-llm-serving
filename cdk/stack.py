@@ -5,7 +5,9 @@ Architecture:
                        -> /api/* -> public ALB :80 (CloudFront only) -> Gateway (FastAPI, Fargate)
   Gateway -> Cognito JWKS (sign-in), DynamoDB (chats), Valkey (per-user token buckets)
           -> OpenSearch (chat search; filled from the DynamoDB streams by an indexer Lambda)
-          -> internal ALB :8080 -> Inference (llama.cpp llama-server, Fargate, CPU only)
+          -> internal ALB :8080 -> Inference (llama.cpp llama-server)
+               inference_compute=cpu (default): Fargate, 4 vCPU
+               inference_compute=gpu: ECS on EC2 GPU instances (g4dn.xlarge, NVIDIA T4)
   See docs/DESIGN.md.
 
 The model file (GGUF) lives in an S3 bucket that is NOT managed by this stack,
@@ -16,6 +18,7 @@ volume before llama-server starts.
 Every value marked SPEC: is a design decision. Override any of them at deploy
 time without editing this file, for example:
   cdk deploy -c inference_slots=1 -c alb_idle_timeout_s=15
+  cdk deploy -c inference_compute=gpu -c gpu_instance_type=g4dn.xlarge
 """
 import hashlib
 import os
@@ -25,11 +28,13 @@ from aws_cdk import (
     Duration,
     RemovalPolicy,
     Stack,
+    aws_autoscaling as autoscaling,
     aws_cloudwatch as cw,
     aws_ec2 as ec2,
     aws_ecr_assets as ecr_assets,
     aws_ecs as ecs,
     aws_elasticloadbalancingv2 as elbv2,
+    aws_iam as iam,
     aws_logs as logs,
     aws_s3 as s3,
 )
@@ -61,6 +66,13 @@ DEFAULTS = {
     "inference_slots": "4",           # SPEC: llama-server --parallel (decode slots)
     "inference_ctx": "8192",          # SPEC: total --ctx-size, SPLIT across slots
     "inference_threads": "4",         # SPEC: --threads, usually = vCPU count
+    # GPU inference (inference_compute=gpu). Everything else in the stack stays the same.
+    "inference_compute": "cpu",       # SPEC: cpu = Fargate | gpu = ECS on EC2 GPU instances
+    "gpu_instance_type": "g4dn.xlarge",  # SPEC: 1 NVIDIA T4 (16 GB), 4 vCPU, 16 GiB RAM
+    "gpu_layers": "99",               # SPEC: llama-server --n-gpu-layers (99 = every layer)
+    "gpu_memory_mib": "12288",        # SPEC: container memory reservation on the instance
+    "gpu_root_volume_gb": "60",       # SPEC: instance disk (CUDA image + model + logs)
+    "gpu_health_grace_s": "480",      # SPEC: CUDA image pull + model copy take longer
     # Gateway tier sizing and behavior
     "gateway_cpu": "512",             # SPEC
     "gateway_memory": "1024",         # SPEC
@@ -122,9 +134,10 @@ class LlmServingStack(Stack):
             operating_system_family=ecs.OperatingSystemFamily.LINUX,
         )
 
-        def image_for(service: str) -> ecs.ContainerImage:
+        def image_for(service: str, dockerfile: str = "Dockerfile") -> ecs.ContainerImage:
             return ecs.ContainerImage.from_asset(
                 os.path.join(SERVICES_ROOT, SERVICE_DIRS[service]),
+                file=dockerfile,
                 platform=ecr_assets.Platform.LINUX_AMD64,
             )
 
@@ -143,14 +156,27 @@ class LlmServingStack(Stack):
         # ------------------------------------------------------------------
         model_bucket = s3.Bucket.from_bucket_name(self, "ModelBucket", model_bucket_name)
 
-        inf_task = ecs.FargateTaskDefinition(
-            self,
-            "InferenceTask",
-            cpu=ctx_int("inference_cpu"),
-            memory_limit_mib=ctx_int("inference_memory"),
-            runtime_platform=x86,
-        )
-        # Task-local scratch volume (Fargate ephemeral storage, 20 GiB default).
+        compute = ctx("inference_compute").lower()
+        if compute not in ("cpu", "gpu"):
+            raise ValueError("inference_compute must be cpu or gpu, not {!r}".format(compute))
+        use_gpu = compute == "gpu"
+
+        if use_gpu:
+            # ECS on EC2: the task gets a whole GPU, which Fargate cannot offer. awsvpc keeps
+            # the task's own ENI and security group, so the ALB targets it by IP as on Fargate.
+            inf_task = ecs.Ec2TaskDefinition(
+                self, "InferenceGpuTask", network_mode=ecs.NetworkMode.AWS_VPC
+            )
+        else:
+            inf_task = ecs.FargateTaskDefinition(
+                self,
+                "InferenceTask",
+                cpu=ctx_int("inference_cpu"),
+                memory_limit_mib=ctx_int("inference_memory"),
+                runtime_platform=x86,
+            )
+        # Task-local scratch volume (Fargate ephemeral storage, 20 GiB default; on EC2 a
+        # Docker volume on the instance's disk).
         inf_task.add_volume(name="models")
         model_bucket.grant_read(inf_task.task_role)
 
@@ -160,6 +186,8 @@ class LlmServingStack(Stack):
             "ModelFetcher",
             image=image_for("ModelFetcher"),
             essential=False,
+            # EC2 task definitions need memory set on every container.
+            memory_reservation_mib=512 if use_gpu else None,
             environment={
                 "MODEL_BUCKET": model_bucket_name,
                 "MODEL_KEY": model_key,
@@ -171,23 +199,37 @@ class LlmServingStack(Stack):
             ecs.MountPoint(container_path="/models", source_volume="models", read_only=False)
         )
 
+        server_env = {
+            "MODEL_PATH": "/models/model.gguf",
+            "LLAMA_PARALLEL": ctx("inference_slots"),
+            "LLAMA_CTX": ctx("inference_ctx"),
+            "LLAMA_THREADS": ctx("inference_threads"),
+            "LLAMA_PORT": "8080",
+        }
+        if use_gpu:
+            server_env["LLAMA_GPU_LAYERS"] = ctx("gpu_layers")
+            # Kernels compiled from PTX on first use are cached on the instance, so a task
+            # restarted there skips the compile (see services/inference/entrypoint.sh).
+            server_env["CUDA_CACHE_PATH"] = "/cuda-cache"
+            server_env["CUDA_CACHE_MAXSIZE"] = str(1024 * 1024 * 1024)
+            inf_task.add_volume(name="cuda-cache", host=ecs.Host(source_path="/var/cache/llama-cuda"))
         server = inf_task.add_container(
             "Inference",
-            image=image_for("Inference"),
+            image=image_for("Inference", "Dockerfile.cuda" if use_gpu else "Dockerfile"),
             essential=True,
-            environment={
-                "MODEL_PATH": "/models/model.gguf",
-                "LLAMA_PARALLEL": ctx("inference_slots"),
-                "LLAMA_CTX": ctx("inference_ctx"),
-                "LLAMA_THREADS": ctx("inference_threads"),
-                "LLAMA_PORT": "8080",
-            },
+            gpu_count=1 if use_gpu else None,
+            memory_reservation_mib=ctx_int("gpu_memory_mib") if use_gpu else None,
+            environment=server_env,
             port_mappings=[ecs.PortMapping(container_port=8080)],
             logging=ecs.LogDrivers.aws_logs(stream_prefix="inference", log_group=inf_logs),
         )
         server.add_mount_points(
             ecs.MountPoint(container_path="/models", source_volume="models", read_only=True)
         )
+        if use_gpu:
+            server.add_mount_points(
+                ecs.MountPoint(container_path="/cuda-cache", source_volume="cuda-cache", read_only=False)
+            )
         server.add_container_dependencies(
             ecs.ContainerDependency(
                 container=fetcher,
@@ -198,16 +240,96 @@ class LlmServingStack(Stack):
         inf_sg = ec2.SecurityGroup(
             self, "InferenceSg", vpc=vpc, description="Inference tasks", allow_all_outbound=True
         )
-        inf_service = ecs.FargateService(
-            self,
-            "InferenceService",
-            cluster=cluster,
-            task_definition=inf_task,
-            desired_count=ctx_int("inference_count"),
-            security_groups=[inf_sg],
-            enable_execute_command=True,
-            health_check_grace_period=Duration.seconds(ctx_int("health_grace_s")),
-        )
+        if use_gpu:
+            count = ctx_int("inference_count")
+            # GPU instances in the private subnets, from the ECS-optimized GPU AMI (Amazon
+            # Linux 2023 with the NVIDIA driver and container toolkit). One task per instance.
+            gpu_role = iam.Role(
+                self,
+                "InferenceGpuInstanceRole",
+                assumed_by=iam.ServicePrincipal("ec2.amazonaws.com"),
+                managed_policies=[
+                    # Session Manager access to the instance, for nvidia-smi when debugging.
+                    iam.ManagedPolicy.from_aws_managed_policy_name("AmazonSSMManagedInstanceCore"),
+                ],
+            )
+            gpu_instance_sg = ec2.SecurityGroup(
+                self,
+                "InferenceGpuInstanceSg",
+                vpc=vpc,
+                description="GPU inference instances (tasks use InferenceSg)",
+                allow_all_outbound=True,
+            )
+            # A launch template, not a launch configuration: AWS no longer lets new accounts
+            # create launch configurations.
+            gpu_template = ec2.LaunchTemplate(
+                self,
+                "InferenceGpuLaunchTemplate",
+                instance_type=ec2.InstanceType(ctx("gpu_instance_type")),
+                machine_image=ecs.EcsOptimizedImage.amazon_linux2023(ecs.AmiHardwareType.GPU),
+                role=gpu_role,
+                security_group=gpu_instance_sg,
+                user_data=ec2.UserData.for_linux(),  # the capacity provider adds the ECS join
+                require_imdsv2=True,
+                block_devices=[
+                    ec2.BlockDevice(
+                        device_name="/dev/xvda",
+                        volume=ec2.BlockDeviceVolume.ebs(
+                            ctx_int("gpu_root_volume_gb"),
+                            volume_type=ec2.EbsDeviceVolumeType.GP3,
+                            encrypted=True,
+                        ),
+                    )
+                ],
+            )
+            gpu_asg = autoscaling.AutoScalingGroup(
+                self,
+                "InferenceGpuAsg",
+                vpc=vpc,
+                vpc_subnets=ec2.SubnetSelection(subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS),
+                launch_template=gpu_template,
+                min_capacity=count,
+                # One spare so a deployment can start the new task before stopping the old.
+                max_capacity=count + 1,
+            )
+            gpu_capacity = ecs.AsgCapacityProvider(
+                self,
+                "InferenceGpuCapacity",
+                auto_scaling_group=gpu_asg,
+                enable_managed_scaling=True,
+                enable_managed_termination_protection=False,
+                target_capacity_percent=100,
+            )
+            cluster.add_asg_capacity_provider(gpu_capacity)
+            inf_service = ecs.Ec2Service(
+                self,
+                "InferenceGpuService",
+                cluster=cluster,
+                task_definition=inf_task,
+                desired_count=count,
+                security_groups=[inf_sg],
+                capacity_provider_strategies=[
+                    ecs.CapacityProviderStrategy(
+                        capacity_provider=gpu_capacity.capacity_provider_name, weight=1
+                    )
+                ],
+                enable_execute_command=True,
+                health_check_grace_period=Duration.seconds(ctx_int("gpu_health_grace_s")),
+                min_healthy_percent=100,
+                max_healthy_percent=200,
+                circuit_breaker=ecs.DeploymentCircuitBreaker(rollback=True),
+            )
+        else:
+            inf_service = ecs.FargateService(
+                self,
+                "InferenceService",
+                cluster=cluster,
+                task_definition=inf_task,
+                desired_count=ctx_int("inference_count"),
+                security_groups=[inf_sg],
+                enable_execute_command=True,
+                health_check_grace_period=Duration.seconds(ctx_int("health_grace_s")),
+            )
 
         internal_alb = elbv2.ApplicationLoadBalancer(
             self,

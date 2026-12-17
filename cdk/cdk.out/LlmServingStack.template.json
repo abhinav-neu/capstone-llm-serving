@@ -448,7 +448,24 @@
     "aws:cdk:path": "LlmServingStack/Cluster/Resource"
    }
   },
-  "InferenceTaskTaskRole9ADCB225": {
+  "Cluster3DA9CCBA": {
+   "Type": "AWS::ECS::ClusterCapacityProviderAssociations",
+   "Properties": {
+    "CapacityProviders": [
+     {
+      "Ref": "InferenceGpuCapacity8D529B15"
+     }
+    ],
+    "Cluster": {
+     "Ref": "ClusterEB0386A7"
+    },
+    "DefaultCapacityProviderStrategy": []
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/Cluster/Cluster"
+   }
+  },
+  "InferenceGpuTaskTaskRole205C7AB7": {
    "Type": "AWS::IAM::Role",
    "Properties": {
     "AssumeRolePolicyDocument": {
@@ -465,10 +482,10 @@
     }
    },
    "Metadata": {
-    "aws:cdk:path": "LlmServingStack/InferenceTask/TaskRole/Resource"
+    "aws:cdk:path": "LlmServingStack/InferenceGpuTask/TaskRole/Resource"
    }
   },
-  "InferenceTaskTaskRoleDefaultPolicy8D2313AD": {
+  "InferenceGpuTaskTaskRoleDefaultPolicyB20ED591": {
    "Type": "AWS::IAM::Policy",
    "Properties": {
     "PolicyDocument": {
@@ -534,18 +551,18 @@
      ],
      "Version": "2012-10-17"
     },
-    "PolicyName": "InferenceTaskTaskRoleDefaultPolicy8D2313AD",
+    "PolicyName": "InferenceGpuTaskTaskRoleDefaultPolicyB20ED591",
     "Roles": [
      {
-      "Ref": "InferenceTaskTaskRole9ADCB225"
+      "Ref": "InferenceGpuTaskTaskRole205C7AB7"
      }
     ]
    },
    "Metadata": {
-    "aws:cdk:path": "LlmServingStack/InferenceTask/TaskRole/DefaultPolicy/Resource"
+    "aws:cdk:path": "LlmServingStack/InferenceGpuTask/TaskRole/DefaultPolicy/Resource"
    }
   },
-  "InferenceTask616DD72C": {
+  "InferenceGpuTaskB5C38DFB": {
    "Type": "AWS::ECS::TaskDefinition",
    "Properties": {
     "ContainerDefinitions": [
@@ -562,11 +579,15 @@
        {
         "Name": "MODEL_PATH",
         "Value": "/models/model.gguf"
+       },
+       {
+        "Name": "AWS_REGION",
+        "Value": "us-east-1"
        }
       ],
       "Essential": false,
       "Image": {
-       "Fn::Sub": "527595306379.dkr.ecr.us-east-1.${AWS::URLSuffix}/cdk-hnb659fds-container-assets-527595306379-us-east-1:064b371e35d66ee918318351313e8bfe77dced74792174eb0d2e63bbbb7a20ef"
+       "Fn::Sub": "527595306379.dkr.ecr.us-east-1.${AWS::URLSuffix}/cdk-hnb659fds-container-assets-527595306379-us-east-1:518885ac299919fed0a359599dc514f91c83498fc675cf1af6b3506e499aae36"
       },
       "LogConfiguration": {
        "LogDriver": "awslogs",
@@ -578,6 +599,7 @@
         "awslogs-region": "us-east-1"
        }
       },
+      "MemoryReservation": 512,
       "MountPoints": [
        {
         "ContainerPath": "/models",
@@ -601,11 +623,11 @@
        },
        {
         "Name": "LLAMA_PARALLEL",
-        "Value": "4"
+        "Value": "32"
        },
        {
         "Name": "LLAMA_CTX",
-        "Value": "8192"
+        "Value": "65536"
        },
        {
         "Name": "LLAMA_THREADS",
@@ -614,11 +636,27 @@
        {
         "Name": "LLAMA_PORT",
         "Value": "8080"
+       },
+       {
+        "Name": "LLAMA_GPU_LAYERS",
+        "Value": "99"
+       },
+       {
+        "Name": "CUDA_CACHE_PATH",
+        "Value": "/cuda-cache"
+       },
+       {
+        "Name": "CUDA_CACHE_MAXSIZE",
+        "Value": "1073741824"
+       },
+       {
+        "Name": "AWS_REGION",
+        "Value": "us-east-1"
        }
       ],
       "Essential": true,
       "Image": {
-       "Fn::Sub": "527595306379.dkr.ecr.us-east-1.${AWS::URLSuffix}/cdk-hnb659fds-container-assets-527595306379-us-east-1:815b3474616b324e4e22d740d7e753d12dcf00018223e43638a80d9c496f80c9"
+       "Fn::Sub": "527595306379.dkr.ecr.us-east-1.${AWS::URLSuffix}/cdk-hnb659fds-container-assets-527595306379-us-east-1:69f80774c6b3235d2579c299dd7f534283608f08e1c733c57aa9612b914b3caf"
       },
       "LogConfiguration": {
        "LogDriver": "awslogs",
@@ -630,11 +668,17 @@
         "awslogs-region": "us-east-1"
        }
       },
+      "MemoryReservation": 12288,
       "MountPoints": [
        {
         "ContainerPath": "/models",
         "ReadOnly": true,
         "SourceVolume": "models"
+       },
+       {
+        "ContainerPath": "/cuda-cache",
+        "ReadOnly": false,
+        "SourceVolume": "cuda-cache"
        }
       ],
       "Name": "Inference",
@@ -643,43 +687,49 @@
         "ContainerPort": 8080,
         "Protocol": "tcp"
        }
+      ],
+      "ResourceRequirements": [
+       {
+        "Type": "GPU",
+        "Value": "1"
+       }
       ]
      }
     ],
-    "Cpu": "4096",
     "ExecutionRoleArn": {
      "Fn::GetAtt": [
-      "InferenceTaskExecutionRoleDBF7C075",
+      "InferenceGpuTaskExecutionRoleACA8D8D6",
       "Arn"
      ]
     },
-    "Family": "LlmServingStackInferenceTask49B8E19E",
-    "Memory": "8192",
+    "Family": "LlmServingStackInferenceGpuTask27211922",
     "NetworkMode": "awsvpc",
     "RequiresCompatibilities": [
-     "FARGATE"
+     "EC2"
     ],
-    "RuntimePlatform": {
-     "CpuArchitecture": "X86_64",
-     "OperatingSystemFamily": "LINUX"
-    },
     "TaskRoleArn": {
      "Fn::GetAtt": [
-      "InferenceTaskTaskRole9ADCB225",
+      "InferenceGpuTaskTaskRole205C7AB7",
       "Arn"
      ]
     },
     "Volumes": [
      {
       "Name": "models"
+     },
+     {
+      "Host": {
+       "SourcePath": "/var/cache/llama-cuda"
+      },
+      "Name": "cuda-cache"
      }
     ]
    },
    "Metadata": {
-    "aws:cdk:path": "LlmServingStack/InferenceTask/Resource"
+    "aws:cdk:path": "LlmServingStack/InferenceGpuTask/Resource"
    }
   },
-  "InferenceTaskExecutionRoleDBF7C075": {
+  "InferenceGpuTaskExecutionRoleACA8D8D6": {
    "Type": "AWS::IAM::Role",
    "Properties": {
     "AssumeRolePolicyDocument": {
@@ -696,10 +746,10 @@
     }
    },
    "Metadata": {
-    "aws:cdk:path": "LlmServingStack/InferenceTask/ExecutionRole/Resource"
+    "aws:cdk:path": "LlmServingStack/InferenceGpuTask/ExecutionRole/Resource"
    }
   },
-  "InferenceTaskExecutionRoleDefaultPolicy4F862516": {
+  "InferenceGpuTaskExecutionRoleDefaultPolicyFCD758CB": {
    "Type": "AWS::IAM::Policy",
    "Properties": {
     "PolicyDocument": {
@@ -745,15 +795,15 @@
      ],
      "Version": "2012-10-17"
     },
-    "PolicyName": "InferenceTaskExecutionRoleDefaultPolicy4F862516",
+    "PolicyName": "InferenceGpuTaskExecutionRoleDefaultPolicyFCD758CB",
     "Roles": [
      {
-      "Ref": "InferenceTaskExecutionRoleDBF7C075"
+      "Ref": "InferenceGpuTaskExecutionRoleACA8D8D6"
      }
     ]
    },
    "Metadata": {
-    "aws:cdk:path": "LlmServingStack/InferenceTask/ExecutionRole/DefaultPolicy/Resource"
+    "aws:cdk:path": "LlmServingStack/InferenceGpuTask/ExecutionRole/DefaultPolicy/Resource"
    }
   },
   "InferenceLogs30FD86FE": {
@@ -810,9 +860,567 @@
     "aws:cdk:path": "LlmServingStack/InferenceSg/from LlmServingStackInternalAlbSecurityGroupECD1EC35:8080"
    }
   },
-  "InferenceService1C7A7625": {
+  "InferenceGpuInstanceRoleCA2A3EE5": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "ec2.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/AmazonSSMManagedInstanceCore"
+       ]
+      ]
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/InferenceGpuInstanceRole/Resource"
+   }
+  },
+  "InferenceGpuInstanceRoleDefaultPolicy13CBDDB8": {
+   "Type": "AWS::IAM::Policy",
+   "Properties": {
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": [
+        "ecs:DeregisterContainerInstance",
+        "ecs:RegisterContainerInstance",
+        "ecs:Submit*"
+       ],
+       "Effect": "Allow",
+       "Resource": {
+        "Fn::GetAtt": [
+         "ClusterEB0386A7",
+         "Arn"
+        ]
+       }
+      },
+      {
+       "Action": [
+        "ecs:Poll",
+        "ecs:StartTelemetrySession"
+       ],
+       "Condition": {
+        "ArnEquals": {
+         "ecs:cluster": {
+          "Fn::GetAtt": [
+           "ClusterEB0386A7",
+           "Arn"
+          ]
+         }
+        }
+       },
+       "Effect": "Allow",
+       "Resource": "*"
+      },
+      {
+       "Action": [
+        "ecs:DiscoverPollEndpoint",
+        "ecr:GetAuthorizationToken",
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+       ],
+       "Effect": "Allow",
+       "Resource": "*"
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "PolicyName": "InferenceGpuInstanceRoleDefaultPolicy13CBDDB8",
+    "Roles": [
+     {
+      "Ref": "InferenceGpuInstanceRoleCA2A3EE5"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/InferenceGpuInstanceRole/DefaultPolicy/Resource"
+   }
+  },
+  "InferenceGpuInstanceSgF8C5324E": {
+   "Type": "AWS::EC2::SecurityGroup",
+   "Properties": {
+    "GroupDescription": "GPU inference instances (tasks use InferenceSg)",
+    "SecurityGroupEgress": [
+     {
+      "CidrIp": "0.0.0.0/0",
+      "Description": "Allow all outbound traffic by default",
+      "IpProtocol": "-1"
+     }
+    ],
+    "VpcId": {
+     "Ref": "Vpc8378EB38"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/InferenceGpuInstanceSg/Resource"
+   }
+  },
+  "InferenceGpuLaunchTemplateProfile6A1F952D": {
+   "Type": "AWS::IAM::InstanceProfile",
+   "Properties": {
+    "Roles": [
+     {
+      "Ref": "InferenceGpuInstanceRoleCA2A3EE5"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/InferenceGpuLaunchTemplate/Profile"
+   }
+  },
+  "InferenceGpuLaunchTemplateAF603956": {
+   "Type": "AWS::EC2::LaunchTemplate",
+   "Properties": {
+    "LaunchTemplateData": {
+     "BlockDeviceMappings": [
+      {
+       "DeviceName": "/dev/xvda",
+       "Ebs": {
+        "Encrypted": true,
+        "VolumeSize": 60,
+        "VolumeType": "gp3"
+       }
+      }
+     ],
+     "IamInstanceProfile": {
+      "Arn": {
+       "Fn::GetAtt": [
+        "InferenceGpuLaunchTemplateProfile6A1F952D",
+        "Arn"
+       ]
+      }
+     },
+     "ImageId": {
+      "Ref": "SsmParameterValueawsserviceecsoptimizedamiamazonlinux2023gpurecommendedimageidC96584B6F00A464EAD1953AFF4B05118Parameter"
+     },
+     "InstanceType": "g4dn.xlarge",
+     "MetadataOptions": {
+      "HttpTokens": "required"
+     },
+     "SecurityGroupIds": [
+      {
+       "Fn::GetAtt": [
+        "InferenceGpuInstanceSgF8C5324E",
+        "GroupId"
+       ]
+      }
+     ],
+     "TagSpecifications": [
+      {
+       "ResourceType": "instance",
+       "Tags": [
+        {
+         "Key": "Name",
+         "Value": "LlmServingStack/InferenceGpuLaunchTemplate"
+        }
+       ]
+      },
+      {
+       "ResourceType": "volume",
+       "Tags": [
+        {
+         "Key": "Name",
+         "Value": "LlmServingStack/InferenceGpuLaunchTemplate"
+        }
+       ]
+      }
+     ],
+     "UserData": {
+      "Fn::Base64": {
+       "Fn::Join": [
+        "",
+        [
+         "#!/bin/bash\necho ECS_CLUSTER=",
+         {
+          "Ref": "ClusterEB0386A7"
+         },
+         " >> /etc/ecs/ecs.config"
+        ]
+       ]
+      }
+     }
+    },
+    "TagSpecifications": [
+     {
+      "ResourceType": "launch-template",
+      "Tags": [
+       {
+        "Key": "Name",
+        "Value": "LlmServingStack/InferenceGpuLaunchTemplate"
+       }
+      ]
+     }
+    ]
+   },
+   "DependsOn": [
+    "InferenceGpuInstanceRoleDefaultPolicy13CBDDB8",
+    "InferenceGpuInstanceRoleCA2A3EE5"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/InferenceGpuLaunchTemplate/Resource"
+   }
+  },
+  "InferenceGpuAsgASG0FA43057": {
+   "Type": "AWS::AutoScaling::AutoScalingGroup",
+   "Properties": {
+    "LaunchTemplate": {
+     "LaunchTemplateId": {
+      "Ref": "InferenceGpuLaunchTemplateAF603956"
+     },
+     "Version": {
+      "Fn::GetAtt": [
+       "InferenceGpuLaunchTemplateAF603956",
+       "LatestVersionNumber"
+      ]
+     }
+    },
+    "MaxSize": "2",
+    "MinSize": "1",
+    "VPCZoneIdentifier": [
+     {
+      "Ref": "VpcPrivateSubnet1Subnet536B997A"
+     },
+     {
+      "Ref": "VpcPrivateSubnet2Subnet3788AAA1"
+     }
+    ]
+   },
+   "UpdatePolicy": {
+    "AutoScalingScheduledAction": {
+     "IgnoreUnmodifiedGroupSizeProperties": true
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/InferenceGpuAsg/ASG"
+   }
+  },
+  "InferenceGpuAsgDrainECSHookFunctionServiceRole5BC969D3": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+       ]
+      ]
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/InferenceGpuAsg/DrainECSHook/Function/ServiceRole/Resource"
+   }
+  },
+  "InferenceGpuAsgDrainECSHookFunctionServiceRoleDefaultPolicyE9E8F701": {
+   "Type": "AWS::IAM::Policy",
+   "Properties": {
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": [
+        "ec2:DescribeInstances",
+        "ec2:DescribeInstanceAttribute",
+        "ec2:DescribeInstanceStatus",
+        "ec2:DescribeHosts"
+       ],
+       "Effect": "Allow",
+       "Resource": "*"
+      },
+      {
+       "Action": "autoscaling:CompleteLifecycleAction",
+       "Effect": "Allow",
+       "Resource": {
+        "Fn::Join": [
+         "",
+         [
+          "arn:",
+          {
+           "Ref": "AWS::Partition"
+          },
+          ":autoscaling:us-east-1:527595306379:autoScalingGroup:*:autoScalingGroupName/",
+          {
+           "Ref": "InferenceGpuAsgASG0FA43057"
+          }
+         ]
+        ]
+       }
+      },
+      {
+       "Action": [
+        "ecs:DescribeContainerInstances",
+        "ecs:DescribeTasks"
+       ],
+       "Condition": {
+        "ArnEquals": {
+         "ecs:cluster": {
+          "Fn::GetAtt": [
+           "ClusterEB0386A7",
+           "Arn"
+          ]
+         }
+        }
+       },
+       "Effect": "Allow",
+       "Resource": "*"
+      },
+      {
+       "Action": [
+        "ecs:ListContainerInstances",
+        "ecs:SubmitContainerStateChange",
+        "ecs:SubmitTaskStateChange"
+       ],
+       "Effect": "Allow",
+       "Resource": {
+        "Fn::GetAtt": [
+         "ClusterEB0386A7",
+         "Arn"
+        ]
+       }
+      },
+      {
+       "Action": [
+        "ecs:UpdateContainerInstancesState",
+        "ecs:ListTasks"
+       ],
+       "Condition": {
+        "ArnEquals": {
+         "ecs:cluster": {
+          "Fn::GetAtt": [
+           "ClusterEB0386A7",
+           "Arn"
+          ]
+         }
+        }
+       },
+       "Effect": "Allow",
+       "Resource": "*"
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "PolicyName": "InferenceGpuAsgDrainECSHookFunctionServiceRoleDefaultPolicyE9E8F701",
+    "Roles": [
+     {
+      "Ref": "InferenceGpuAsgDrainECSHookFunctionServiceRole5BC969D3"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/InferenceGpuAsg/DrainECSHook/Function/ServiceRole/DefaultPolicy/Resource"
+   }
+  },
+  "InferenceGpuAsgDrainECSHookFunctionA523D335": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "ZipFile": "import boto3, json, os, time\n\necs = boto3.client('ecs')\nautoscaling = boto3.client('autoscaling')\n\n\ndef lambda_handler(event, context):\n  print(json.dumps(dict(event, ResponseURL='...')))\n  cluster = os.environ['CLUSTER']\n  snsTopicArn = event['Records'][0]['Sns']['TopicArn']\n  lifecycle_event = json.loads(event['Records'][0]['Sns']['Message'])\n  instance_id = lifecycle_event.get('EC2InstanceId')\n  if not instance_id:\n    print(f\"Got event without EC2InstanceId: { json.dumps(dict(event, ResponseURL='...')) }\")\n    return\n\n  instance_arn = container_instance_arn(cluster, instance_id)\n  print('Instance %s has container instance ARN %s' % (lifecycle_event['EC2InstanceId'], instance_arn))\n\n  if not instance_arn:\n    return\n\n  task_arns = container_instance_task_arns(cluster, instance_arn)\n\n  if task_arns:\n    print('Instance ARN %s has task ARNs %s' % (instance_arn, ', '.join(task_arns)))\n\n  while has_tasks(cluster, instance_arn, task_arns):\n    time.sleep(10)\n\n  try:\n    print('Terminating instance %s' % instance_id)\n    autoscaling.complete_lifecycle_action(\n        LifecycleActionResult='CONTINUE',\n        **pick(lifecycle_event, 'LifecycleHookName', 'LifecycleActionToken', 'AutoScalingGroupName'))\n  except Exception as e:\n    # Lifecycle action may have already completed.\n    print(str(e))\n\n\ndef container_instance_arn(cluster, instance_id):\n  \"\"\"Turn an instance ID into a container instance ARN.\"\"\"\n  arns = ecs.list_container_instances(cluster=cluster, filter='ec2InstanceId==' + instance_id)['containerInstanceArns']\n  if not arns:\n    return None\n  return arns[0]\n\ndef container_instance_task_arns(cluster, instance_arn):\n  \"\"\"Fetch tasks for a container instance ARN.\"\"\"\n  arns = ecs.list_tasks(cluster=cluster, containerInstance=instance_arn)['taskArns']\n  return arns\n\ndef has_tasks(cluster, instance_arn, task_arns):\n  \"\"\"Return True if the instance is running tasks for the given cluster.\"\"\"\n  instances = ecs.describe_container_instances(cluster=cluster, containerInstances=[instance_arn])['containerInstances']\n  if not instances:\n    return False\n  instance = instances[0]\n\n  if instance['status'] == 'ACTIVE':\n    # Start draining, then try again later\n    set_container_instance_to_draining(cluster, instance_arn)\n    return True\n\n  task_count = None\n\n  if task_arns:\n    # Fetch details for tasks running on the container instance\n    tasks = ecs.describe_tasks(cluster=cluster, tasks=task_arns)['tasks']\n    if tasks:\n      # Consider any non-stopped tasks as running\n      task_count = sum(task['lastStatus'] != 'STOPPED' for task in tasks) + instance['pendingTasksCount']\n\n  if not task_count:\n    # Fallback to instance task counts if detailed task information is unavailable\n    task_count = instance['runningTasksCount'] + instance['pendingTasksCount']\n\n  print('Instance %s has %s tasks' % (instance_arn, task_count))\n\n  return task_count > 0\n\ndef set_container_instance_to_draining(cluster, instance_arn):\n  ecs.update_container_instances_state(\n      cluster=cluster,\n      containerInstances=[instance_arn], status='DRAINING')\n\n\ndef pick(dct, *keys):\n  \"\"\"Pick a subset of a dict.\"\"\"\n  return {k: v for k, v in dct.items() if k in keys}\n"
+    },
+    "Environment": {
+     "Variables": {
+      "CLUSTER": {
+       "Ref": "ClusterEB0386A7"
+      }
+     }
+    },
+    "Handler": "index.lambda_handler",
+    "Role": {
+     "Fn::GetAtt": [
+      "InferenceGpuAsgDrainECSHookFunctionServiceRole5BC969D3",
+      "Arn"
+     ]
+    },
+    "Runtime": "python3.13",
+    "Timeout": 310
+   },
+   "DependsOn": [
+    "InferenceGpuAsgDrainECSHookFunctionServiceRoleDefaultPolicyE9E8F701",
+    "InferenceGpuAsgDrainECSHookFunctionServiceRole5BC969D3"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/InferenceGpuAsg/DrainECSHook/Function/Resource"
+   }
+  },
+  "InferenceGpuAsgDrainECSHookFunctionAllowInvokeLlmServingStackInferenceGpuAsgLifecycleHookDrainHookTopic2AD14943FF00A6EF": {
+   "Type": "AWS::Lambda::Permission",
+   "Properties": {
+    "Action": "lambda:InvokeFunction",
+    "FunctionName": {
+     "Fn::GetAtt": [
+      "InferenceGpuAsgDrainECSHookFunctionA523D335",
+      "Arn"
+     ]
+    },
+    "Principal": "sns.amazonaws.com",
+    "SourceArn": {
+     "Ref": "InferenceGpuAsgLifecycleHookDrainHookTopic8601111C"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/InferenceGpuAsg/DrainECSHook/Function/AllowInvoke:LlmServingStackInferenceGpuAsgLifecycleHookDrainHookTopic2AD14943"
+   }
+  },
+  "InferenceGpuAsgDrainECSHookFunctionTopic26E5E298": {
+   "Type": "AWS::SNS::Subscription",
+   "Properties": {
+    "Endpoint": {
+     "Fn::GetAtt": [
+      "InferenceGpuAsgDrainECSHookFunctionA523D335",
+      "Arn"
+     ]
+    },
+    "Protocol": "lambda",
+    "TopicArn": {
+     "Ref": "InferenceGpuAsgLifecycleHookDrainHookTopic8601111C"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/InferenceGpuAsg/DrainECSHook/Function/Topic/Resource"
+   }
+  },
+  "InferenceGpuAsgLifecycleHookDrainHookTopic8601111C": {
+   "Type": "AWS::SNS::Topic",
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/InferenceGpuAsg/LifecycleHookDrainHook/Topic/Resource"
+   }
+  },
+  "InferenceGpuAsgLifecycleHookDrainHookRole09A8E176": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "autoscaling.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/InferenceGpuAsg/LifecycleHookDrainHook/Role/Resource"
+   }
+  },
+  "InferenceGpuAsgLifecycleHookDrainHookRoleDefaultPolicyE670E623": {
+   "Type": "AWS::IAM::Policy",
+   "Properties": {
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sns:Publish",
+       "Effect": "Allow",
+       "Resource": {
+        "Ref": "InferenceGpuAsgLifecycleHookDrainHookTopic8601111C"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "PolicyName": "InferenceGpuAsgLifecycleHookDrainHookRoleDefaultPolicyE670E623",
+    "Roles": [
+     {
+      "Ref": "InferenceGpuAsgLifecycleHookDrainHookRole09A8E176"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/InferenceGpuAsg/LifecycleHookDrainHook/Role/DefaultPolicy/Resource"
+   }
+  },
+  "InferenceGpuAsgLifecycleHookDrainHookBFD9C547": {
+   "Type": "AWS::AutoScaling::LifecycleHook",
+   "Properties": {
+    "AutoScalingGroupName": {
+     "Ref": "InferenceGpuAsgASG0FA43057"
+    },
+    "DefaultResult": "CONTINUE",
+    "HeartbeatTimeout": 300,
+    "LifecycleTransition": "autoscaling:EC2_INSTANCE_TERMINATING",
+    "NotificationTargetARN": {
+     "Ref": "InferenceGpuAsgLifecycleHookDrainHookTopic8601111C"
+    },
+    "RoleARN": {
+     "Fn::GetAtt": [
+      "InferenceGpuAsgLifecycleHookDrainHookRole09A8E176",
+      "Arn"
+     ]
+    }
+   },
+   "DependsOn": [
+    "InferenceGpuAsgLifecycleHookDrainHookRoleDefaultPolicyE670E623",
+    "InferenceGpuAsgLifecycleHookDrainHookRole09A8E176"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/InferenceGpuAsg/LifecycleHookDrainHook/Resource"
+   }
+  },
+  "InferenceGpuCapacity8D529B15": {
+   "Type": "AWS::ECS::CapacityProvider",
+   "Properties": {
+    "AutoScalingGroupProvider": {
+     "AutoScalingGroupArn": {
+      "Ref": "InferenceGpuAsgASG0FA43057"
+     },
+     "ManagedScaling": {
+      "Status": "ENABLED",
+      "TargetCapacity": 100
+     },
+     "ManagedTerminationProtection": "DISABLED"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/InferenceGpuCapacity/InferenceGpuCapacity"
+   }
+  },
+  "InferenceGpuServiceD9CE5727": {
    "Type": "AWS::ECS::Service",
    "Properties": {
+    "CapacityProviderStrategy": [
+     {
+      "CapacityProvider": {
+       "Ref": "InferenceGpuCapacity8D529B15"
+      },
+      "Weight": 1
+     }
+    ],
     "Cluster": {
      "Ref": "ClusterEB0386A7"
     },
@@ -822,14 +1430,20 @@
       "Enable": false,
       "Rollback": false
      },
+     "DeploymentCircuitBreaker": {
+      "Enable": true,
+      "Rollback": true
+     },
      "MaximumPercent": 200,
-     "MinimumHealthyPercent": 50
+     "MinimumHealthyPercent": 100
+    },
+    "DeploymentController": {
+     "Type": "ECS"
     },
     "DesiredCount": 1,
     "EnableECSManagedTags": false,
     "EnableExecuteCommand": true,
-    "HealthCheckGracePeriodSeconds": 240,
-    "LaunchType": "FARGATE",
+    "HealthCheckGracePeriodSeconds": 480,
     "LoadBalancers": [
      {
       "ContainerName": "Inference",
@@ -860,18 +1474,19 @@
       ]
      }
     },
+    "SchedulingStrategy": "REPLICA",
     "TaskDefinition": {
-     "Ref": "InferenceTask616DD72C"
+     "Ref": "InferenceGpuTaskB5C38DFB"
     }
    },
    "DependsOn": [
-    "InferenceTaskTaskRoleDefaultPolicy8D2313AD",
-    "InferenceTaskTaskRole9ADCB225",
+    "InferenceGpuTaskTaskRoleDefaultPolicyB20ED591",
+    "InferenceGpuTaskTaskRole205C7AB7",
     "InternalAlbInferenceListenerInferenceTargetsGroupBA3E31D2",
     "InternalAlbInferenceListener802BA337"
    ],
    "Metadata": {
-    "aws:cdk:path": "LlmServingStack/InferenceService/Service"
+    "aws:cdk:path": "LlmServingStack/InferenceGpuService/Service"
    }
   },
   "InternalAlb58CEEAE8": {
@@ -1407,7 +2022,7 @@
       ],
       "Essential": true,
       "Image": {
-       "Fn::Sub": "527595306379.dkr.ecr.us-east-1.${AWS::URLSuffix}/cdk-hnb659fds-container-assets-527595306379-us-east-1:baf032a35452010e3b4355db77b3a39ebac87c34b0d14c2efdf121f7fa1b2ab2"
+       "Fn::Sub": "527595306379.dkr.ecr.us-east-1.${AWS::URLSuffix}/cdk-hnb659fds-container-assets-527595306379-us-east-1:d5b8422b5b2e46b68efe4dbe0373f66572bd38fb354c285c22b48a57e9c70946"
       },
       "LogConfiguration": {
        "LogDriver": "awslogs",
@@ -3357,7 +3972,7 @@
        "\",\"ServiceName\",\"",
        {
         "Fn::GetAtt": [
-         "InferenceService1C7A7625",
+         "InferenceGpuServiceD9CE5727",
          "Name"
         ]
        },
@@ -3445,11 +4060,22 @@
   "CDKMetadata": {
    "Type": "AWS::CDK::Metadata",
    "Properties": {
-    "Analytics": "v2:deflate64:H4sIAAAAAAAA/5VUXW/TMBT9LeuzZ2BDGuKta7up0mClhb0gVDnOXerVsYM/WqIo/51rO0mzDZB4yvG5H7m+91xf0IurD/TtGTvac57vz6XIaLNxjO8JUtsG+AVtHipOZo/qYTUjK59JwTc+U+ACd0Jr7R18ZZmEE3/iptZqLpgTWg3OASyWq/D5zNwtc3BkNVkZcUB4SrxUDgzi3iFV0p2mDmvdlaAc6RgsdqHySgvlOtfhuAHujXD1rdG+ilX+k1iqwoC1r/hFpFsC3NJmJr3F+oJTD2+YKVi4t93P4VEo0d/6JaOVY0KBGXFd7AbMQfDUyQRbYi9pc+35Htw1s0ASDB4JfW8mpfgl1OTjZDzMMEWMjCZLk+vUOz0HCQ7usyfgzk7aH12+lcbx1qes6fwfuVMAKshBmEpI3RLBStqsdZJG/J7+k1Doptkya8FZOteYySxLVgTd4CXRRtdQaSucNnW8vtQFdv9OF8PseoypJLNOcKlZnjHJFBeqOKCOp1WF/4oivEPbdbSl2T07j/0EjlR1Pj0e2b/ivFCafQ3j4x+yrH1qwfjcEizU548G1UCbOVqMyHwUw+by3ohCqCnnKLggF6NliP8LPQ4Oetk2OVRS12EQ3XjmA0G6ZscOt0SyMssZ6hmrYzWYBzA21oC9Q6VodeMVTxLtAboOeHHAlBvtDYdPrKowKG73KxZvqwvUuqbNNwtmpVPlA+7BXJe4GmNTx/THmRSQNvw505K8VqzUOb5jw2sUwaALfDCAdpsFRoYeBoroCpQFZvjOpp3DcQxlJIRd/Ymy++LBx8QRdBM8Msd3GMLsLtPM5DGqP7QtWYONnSCx47ghRewSvhm6HGxhP3qcRrKVYRxb3DUuBZ0eLd4zTuhF6Mrog8jBxO0IGvGu8tiOVe12Wr25pO/e06uzJyvEufHKiRLoOn1/A9GyQ3EEBgAA"
+    "Analytics": "v2:deflate64:H4sIAAAAAAAA/5VU247jNgz9lp1njbadWWAXfcsk2W2AbNdN0nkpioCRGUcbWXJ1ydQw/O+l5EucmbZAn3x4RFIifcgH/vDxE//hHby4e5Gf75U88GbrQZwZUfsGxQNvnivB5kf9nM1ZFg5Kim04aPSRu6KNCR53cFB45a/czDkjJHhp9OgcwXKVxc8v4L+AxxeoWWblheA18Up7tIQHh+4lvTXz9NZTidqznqHHLnVeGal97zqaWxTBSl9/sSZU6ZX/Sax0YdE5toagxWmHZaWge/Vb5iZwmeJahsLxZq6CowKi01s4hwoEhWXWXGSOdtImx5biYQfuvMCj1HLo3GvGaA9So51wM1e8zpuufM1R/i3aixR9BR38DLaA+Ndu7unZ3qll7pE3T0Gc0T+BQ9bBmKZDvzd3pfxL6ruf7qbKipKiyHTkeOc6C94sUKHHb4fvKLy7a//o82WGtFZfs3b2/8jdBZCcPUaJxNQtk1DyZmM6nabv9Z4rWmnnQQukbh2lwvgz7R6cQ+/4wlByuyqhiLqmuumMb7AyTnpj69QRZQr6+WtTjNoacMuASnYClNQFb2L9284YXd9wa3lEUQuFPxtzTsmmRMsUlIccePOZdDkoZYoztKV0rrfWUKN9RpvsLV1C3TdX/+WFerU1wQr8ClVF52lS37CkAup0Q5PqhJXVcNeNvTOVTMsjAeqiAuelUAbyAyhqMOW50IqZVRV1Pgl/TWdP6azT7Y099ZM0Qbr3GfDkfEeSpa0x9HRq/kOWTegEMbVbRg8N+dHSkPFmQSdWHkKqa/v4zcpC6pkQNOpxCq1RMf5f6GlwnJ59k2OlTB1l2Yt1MRKs11kSFz3CFDSFhje/ObSZ6RKOeAALU9IimB71zGDOlcRuJ94yLctrDaXJafOP+zuB8XfRikXe7wi0KpYWKWYq1A7BipPrFgN1aXxGh6jYP0kkvwYMKXECfWNfwIsThYA7HQzYPEUNRtuyDbqkN5YaQWNc9FrMwEKJaZXSGjXl6BgnesDdTOxVFPuetoNQks9eHBWd9P8qdNiKaXjjfwy+CtSbrPYno98/8h8/8I/vvjsp723QXpbIN933b2kXCCpDBwAA"
    },
    "Metadata": {
     "aws:cdk:path": "LlmServingStack/CDKMetadata/Default"
    }
+  }
+ },
+ "Parameters": {
+  "SsmParameterValueawsserviceecsoptimizedamiamazonlinux2023gpurecommendedimageidC96584B6F00A464EAD1953AFF4B05118Parameter": {
+   "Type": "AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>",
+   "Default": "/aws/service/ecs/optimized-ami/amazon-linux-2023/gpu/recommended/image_id"
+  },
+  "BootstrapVersion": {
+   "Type": "AWS::SSM::Parameter::Value<String>",
+   "Default": "/cdk-bootstrap/hnb659fds/version",
+   "Description": "Version of the CDK Bootstrap resources in this environment, automatically retrieved from SSM Parameter Store. [cdk:skip]"
   }
  },
  "Outputs": {
@@ -3506,7 +4132,7 @@
   "InferenceServiceName": {
    "Value": {
     "Fn::GetAtt": [
-     "InferenceService1C7A7625",
+     "InferenceGpuServiceD9CE5727",
      "Name"
     ]
    }
@@ -3534,13 +4160,6 @@
   },
   "DashboardUrl": {
    "Value": "https://us-east-1.console.aws.amazon.com/cloudwatch/home?region=us-east-1#dashboards:name=info7375-llm-serving"
-  }
- },
- "Parameters": {
-  "BootstrapVersion": {
-   "Type": "AWS::SSM::Parameter::Value<String>",
-   "Default": "/cdk-bootstrap/hnb659fds/version",
-   "Description": "Version of the CDK Bootstrap resources in this environment, automatically retrieved from SSM Parameter Store. [cdk:skip]"
   }
  },
  "Rules": {
