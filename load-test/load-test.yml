@@ -17,7 +17,7 @@ config:
   phases:
     - name: "collapse"
       duration: 60
-      arrivalCount: 20
+      arrivalCount: 260
   payload:
     path: "prompts.csv"
     fields:

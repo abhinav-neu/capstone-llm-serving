@@ -110,6 +110,7 @@ button.primary:disabled { opacity: 0.45; cursor: default; }
 .tag { display: inline-block; margin-top: 0.4rem; font-size: 0.78rem; color: var(--quiet); border: 1px solid var(--line);
   border-radius: 6px; padding: 0.05rem 0.4rem; }
 .tag.error { color: var(--error); }
+.tag.warn { color: #7a3b1d; background: #fdf1e7; border-color: #f0cfb5; }
 
 .composer-wrap { padding: 0 max(1.5rem, calc((100% - 46rem) / 2)) 1.5rem; }
 .notice { background: #fdf1e7; border: 1px solid #f0cfb5; color: #7a3b1d; border-radius: 10px; padding: 0.5rem 0.8rem;
@@ -118,3 +119,12 @@ button.primary:disabled { opacity: 0.45; cursor: default; }
   border-radius: 16px; padding: 0.6rem; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04); }
 .composer textarea { flex: 1; border: 0; outline: none; resize: none; font: inherit; min-height: 2.2rem; max-height: 12rem;
   padding: 0.4rem; field-sizing: content; }
+
+.notice.limit { background: #fdecea; border-color: #f3c2bc; color: #8a2a1f; }
+.budget { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.45rem; font-size: 0.78rem; color: var(--quiet); }
+.budget-bar { width: 6rem; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; flex: none; }
+.budget-bar > div { height: 100%; background: #c96442; transition: width 0.6s ease; }
+
+/* Safety filter: protected information withheld (calm, not an error). */
+.notice.safety { background: #eef2f7; border-color: #cdd7e4; color: #2d3e55; }
+.tag.safety { color: #2d3e55; background: #eef2f7; border-color: #cdd7e4; }

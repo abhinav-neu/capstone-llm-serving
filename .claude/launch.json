@@ -18,7 +18,7 @@
       "runtimeExecutable": "/bin/sh",
       "runtimeArgs": [
         "-c",
-        "cd /Users/abhinavsetty/Documents/Northeastern/System-design/W12L1/capstone-llm-serving/services/gateway && AUTH_MODE=off INFERENCE_URL=http://localhost:8081 REDIS_URL=redis://localhost:6379/15 USER_BUCKET_TOKENS=3000 USER_REFILL_PER_MIN=1500 EMIT_METRICS=false exec /private/tmp/claude-501/s/348388977739/scratchpad/gwvenv/bin/uvicorn main:app --port 8000"
+        "cd /Users/abhinavsetty/Documents/Northeastern/System-design/W12L1/capstone-llm-serving/services/gateway && AUTH_MODE=off INFERENCE_URL=http://localhost:8081 REDIS_URL=redis://localhost:6379/15 USER_BUCKET_TOKENS=1200 USER_REFILL_PER_MIN=200 SAFETY_MODE=input_output EMIT_METRICS=false exec /private/tmp/claude-501/s/348388977739/scratchpad/gwvenv/bin/uvicorn main:app --port 8000"
       ],
       "port": 8000
     },

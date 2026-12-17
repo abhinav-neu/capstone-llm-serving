@@ -5,12 +5,14 @@ docs/DESIGN.md, "Estimating a request's tokens":
   output tokens = max_tokens (the most the answer can use)
   cost          = input + output, never more than one slot's context
 
-History is dropped oldest first until system + history + new message + max_tokens fits in
-one llama-server slot (ctx_size / parallel).
+Each past message is first cut to its first `history_msg_tokens` tokens (100 by default),
+so one long answer cannot bloat every later prompt. Then history is dropped oldest first
+until system + history + new message + max_tokens fits in one llama-server slot
+(ctx_size / parallel). The new message is never cut.
 """
 import math
 from dataclasses import dataclass
-from typing import List
+from typing import List, Optional
 
 CHARS_PER_TOKEN = 4
 # llama-server wraps every message in the chat template (role markers, separators). The
@@ -20,6 +22,22 @@ TEMPLATE_RESERVE_TOKENS = 64
 
 def estimate_tokens(text: str) -> int:
     return math.ceil(len(text) / CHARS_PER_TOKEN)
+
+
+TRUNCATION_MARK = " …"
+
+
+def clip(text: str, max_tokens: int) -> str:
+    """The first `max_tokens` tokens (by the 4-characters rule) of text, cut at a word
+    boundary when one is near, with a mark so the model can tell it was cut."""
+    limit = max_tokens * CHARS_PER_TOKEN
+    if len(text) <= limit:
+        return text
+    cut = text[:limit - len(TRUNCATION_MARK)]
+    space = cut.rfind(" ")
+    if space > len(cut) * 0.8:
+        cut = cut[:space]
+    return cut.rstrip() + TRUNCATION_MARK
 
 
 class MessageTooLong(Exception):
@@ -45,8 +63,11 @@ def build_prompt(
     max_tokens: int,
     slot_ctx: int,
     min_output_tokens: int = 64,
+    history_msg_tokens: Optional[int] = None,
 ) -> Prompt:
     """history: oldest first, each {"role": "user"|"assistant", "content": str}."""
+    if history_msg_tokens:
+        history = [dict(m, content=clip(m["content"], history_msg_tokens)) for m in history]
     fixed = estimate_tokens(system_prompt) + estimate_tokens(new_message) + TEMPLATE_RESERVE_TOKENS
     room = slot_ctx - fixed
     if room < min_output_tokens:

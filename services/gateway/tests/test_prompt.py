@@ -48,3 +48,23 @@ def test_long_message_shrinks_max_tokens_before_refusing():
 def test_message_that_cannot_fit_is_refused():
     with pytest.raises(MessageTooLong):
         build_prompt("", [], "x" * 4 * 2048, max_tokens=512, slot_ctx=2048)
+
+
+def test_each_past_message_is_cut_to_its_first_100_tokens():
+    from prompt import TRUNCATION_MARK
+    long_answer = "word " * 400                     # about 500 tokens
+    history = [{"role": "user", "content": "Write an essay"},
+               {"role": "assistant", "content": long_answer}]
+    p = build_prompt("sys", history, "continue", 512, 4096, history_msg_tokens=100)
+    past = p.messages[2]["content"]
+    assert past.endswith(TRUNCATION_MARK)
+    assert len(past) <= 100 * 4
+    assert p.messages[1]["content"] == "Write an essay"        # short messages are untouched
+    assert p.messages[-1]["content"] == "continue"             # the new message is never cut
+    assert p.input_tokens_est < 160                            # not ~520 with the whole essay
+
+
+def test_history_clipping_off_keeps_whole_messages():
+    history = [{"role": "user", "content": "x " * 300}]
+    p = build_prompt("sys", history, "next", 64, 4096, history_msg_tokens=0)
+    assert p.messages[1]["content"] == "x " * 300
