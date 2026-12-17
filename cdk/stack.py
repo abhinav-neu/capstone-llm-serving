@@ -30,6 +30,7 @@ from aws_cdk import (
     Stack,
     aws_autoscaling as autoscaling,
     aws_cloudwatch as cw,
+    aws_cloudwatch_actions as cw_actions,
     aws_ec2 as ec2,
     aws_ecr_assets as ecr_assets,
     aws_ecs as ecs,
@@ -37,6 +38,8 @@ from aws_cdk import (
     aws_iam as iam,
     aws_logs as logs,
     aws_s3 as s3,
+    aws_sns as sns,
+    aws_sns_subscriptions as subs,
 )
 from constructs import Construct
 
@@ -93,6 +96,9 @@ DEFAULTS = {
     "cache_name": "llm-ratelimit",    # ElastiCache Serverless cache name
     "search_instance_type": "t3.small.search",  # SPEC: OpenSearch data node (1 node)
     "search_volume_gb": "10",         # SPEC: gp3 volume per node
+    # Alerts (SNS email). The address gets a confirmation email after the first deploy.
+    "alert_email": "abhinav.lakkimsetty@freshworks.com",
+    "queue_alarm_threshold": "100",   # alarm when llama-server has more than N requests queued
     # CloudFront origin-facing managed prefix list. This id is for us-east-1; look up another
     # region's with: aws ec2 describe-managed-prefix-lists --filters
     #   Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing
@@ -631,6 +637,37 @@ class LlmServingStack(Stack):
         )
 
         # ------------------------------------------------------------------
+        # Alerts
+        # ------------------------------------------------------------------
+        # RequestsQueued is llama-server's llamacpp:requests_deferred: requests waiting because
+        # every slot is busy. The gateway polls it every few seconds and writes it as a metric.
+        alerts_topic = sns.Topic(self, "AlertsTopic", display_name="INFO7375 LLM serving alerts")
+        alert_email = ctx("alert_email")
+        if alert_email:
+            alerts_topic.add_subscription(subs.EmailSubscription(alert_email))
+        queue_threshold = ctx_int("queue_alarm_threshold")
+        queue_alarm = cw.Alarm(
+            self,
+            "RequestsQueuedAlarm",
+            alarm_name="info7375-llm-requests-queued",
+            alarm_description=(
+                "More than {} requests are queued in llama-server (every slot busy). "
+                "Add slots or inference tasks, or check for a load test.".format(queue_threshold)
+            ),
+            metric=llm_metric("RequestsQueued", "Maximum", "requests queued in llama-server"),
+            threshold=queue_threshold,
+            comparison_operator=cw.ComparisonOperator.GREATER_THAN_THRESHOLD,
+            evaluation_periods=1,
+            datapoints_to_alarm=1,
+            treat_missing_data=cw.TreatMissingData.NOT_BREACHING,
+        )
+        queue_alarm.add_alarm_action(cw_actions.SnsAction(alerts_topic))
+        queue_alarm.add_ok_action(cw_actions.SnsAction(alerts_topic))
+        dashboard.add_widgets(
+            cw.AlarmWidget(title="Alarm: requests queued in llama-server", alarm=queue_alarm, width=24),
+        )
+
+        # ------------------------------------------------------------------
         # Outputs
         # ------------------------------------------------------------------
         CfnOutput(self, "AppUrl", value=frontend.url)
@@ -642,6 +679,7 @@ class LlmServingStack(Stack):
         CfnOutput(self, "GatewayServiceName", value=gw_service.service_name)
         CfnOutput(self, "InferenceServiceName", value=inf_service.service_name)
         CfnOutput(self, "SearchDomainEndpoint", value=search.endpoint)
+        CfnOutput(self, "AlertsTopicArn", value=alerts_topic.topic_arn)
         CfnOutput(self, "SearchIndexerName", value=search.indexer.function_name)
         CfnOutput(
             self,

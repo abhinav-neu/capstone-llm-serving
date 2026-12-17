@@ -17,7 +17,7 @@ config:
   phases:
     - name: "containment"
       duration: 120
-      arrivalCount: 10
+      arrivalCount: 88
   payload:
     path: "prompts.csv"
     fields:

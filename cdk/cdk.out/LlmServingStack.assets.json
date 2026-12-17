@@ -91,16 +91,16 @@
         }
       }
     },
-    "f2042f67ace18c6ba49227f90fde4ae5a709738e60301b51461a462409de968c": {
+    "ec40132575261025c087ad9a704ee79f2d5490b75ec7d9f389b4d5a48a750136": {
       "displayName": "LlmServingStack Template",
       "source": {
         "path": "LlmServingStack.template.json",
         "packaging": "file"
       },
       "destinations": {
-        "527595306379-us-east-1-8204620d": {
+        "527595306379-us-east-1-e1e528fe": {
           "bucketName": "cdk-hnb659fds-assets-527595306379-us-east-1",
-          "objectKey": "f2042f67ace18c6ba49227f90fde4ae5a709738e60301b51461a462409de968c.json",
+          "objectKey": "ec40132575261025c087ad9a704ee79f2d5490b75ec7d9f389b4d5a48a750136.json",
           "region": "us-east-1",
           "assumeRoleArn": "arn:${AWS::Partition}:iam::527595306379:role/cdk-hnb659fds-file-publishing-role-527595306379-us-east-1"
         }

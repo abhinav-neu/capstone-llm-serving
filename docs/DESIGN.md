@@ -265,6 +265,27 @@ What it shows:
 - Choosing: 4 slots when per-request speed matters most and traffic is low. 16 is the best balance for many concurrent users: it is close to the ceiling, streams at 30 tokens/s per user and waits 0.6 s for the first token. 32 only when the number of concurrent users matters more than how fast each one streams. The single-request speed is the same at every setting, so idle slots cost nothing.
 - The 8-slot run is one sample of 3 repeats. Its aggregate (+22% over 4 slots) is lower than the 4 → 16 trend suggests, so treat small differences as noise.
 
+## Dashboard and alerts
+
+The CloudWatch dashboard `info7375-llm-serving` is part of the stack. The images below were rendered from it with `aws cloudwatch get-metric-widget-image`, covering Dec 16, 16:30–20:30 EST. That window includes the GPU tests and one overload: at 19:57 a load test larger than 32 slots filled every slot and queued 167 requests in llama-server. The median time to first token rose to about 58 s, and the public ALB returned 504s for requests that waited past its 60 s idle timeout. The single 143 s first token at 17:20 is the first GPU start, before the CUDA warm-up was added.
+
+| | |
+|---|---|
+| ![Slots busy vs queued](images/dashboard/01-slots-busy-queued.png) | ![Time to first token](images/dashboard/02-ttft.png) |
+| ![Rejections and errors](images/dashboard/04-errors.png) | ![Tokens/s per request](images/dashboard/03-tokens-per-second.png) |
+| ![ALB response time](images/dashboard/05-alb-latency.png) | ![Rate limiter](images/dashboard/06-rate-limiter.png) |
+
+**Alert: requests queued in llama-server.** Queued requests mean every slot is busy and users are waiting before their answer starts, so this is the alarm that matters most for capacity.
+
+1. llama-server reports `llamacpp:requests_deferred` on `/metrics`.
+2. The gateway polls it every 10 s (`METRICS_POLL_S`) and writes it as `RequestsQueued` in the `INFO7375/LLM` namespace.
+3. The CloudWatch alarm `info7375-llm-requests-queued` fires when the maximum is above `queue_alarm_threshold` (100) in any 1-minute period. Missing data counts as OK.
+4. The alarm, and its return to OK, publish to the SNS topic `AlertsTopic`. That topic emails `alert_email`. The address confirms the subscription once, from the email AWS sends after the first deploy. The topic's ARN is a stack output (`AlertsTopicArn`).
+
+Both values are settings: `cdk deploy -c alert_email=you@example.com -c queue_alarm_threshold=100`. The alarm costs about $0.10 a month and SNS email is free at this volume. The overload above would have triggered it within the minute. To test the email path without load, run `aws cloudwatch set-alarm-state --alarm-name info7375-llm-requests-queued --state-value ALARM --state-reason test`.
+
+Next alerts, not built yet: public ALB 5xx, first-token p99, upstream errors, and GPU instance health. The same queue metric could also drive scaling of the inference service.
+
 ## Search
 
 A search box in the sidebar finds the caller's chats by keyword, across titles, their own messages and the model's answers. Full feature write-up: https://claude.ai/artifact/LqY6WaxTZovuyxv6kdxTBR

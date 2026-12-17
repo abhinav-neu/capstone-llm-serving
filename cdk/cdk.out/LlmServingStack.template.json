@@ -623,11 +623,11 @@
        },
        {
         "Name": "LLAMA_PARALLEL",
-        "Value": "32"
+        "Value": "8"
        },
        {
         "Name": "LLAMA_CTX",
-        "Value": "65536"
+        "Value": "16384"
        },
        {
         "Name": "LLAMA_THREADS",
@@ -4047,7 +4047,18 @@
          "QueueName"
         ]
        },
-       "\",{\"label\":\"DLQ messages\",\"period\":60,\"stat\":\"Maximum\",\"yAxis\":\"right\"}]],\"yAxis\":{}}}]}"
+       "\",{\"label\":\"DLQ messages\",\"period\":60,\"stat\":\"Maximum\",\"yAxis\":\"right\"}]],\"yAxis\":{}}},{\"type\":\"metric\",\"width\":24,\"height\":6,\"x\":0,\"y\":30,\"properties\":{\"view\":\"timeSeries\",\"title\":\"Alarm: requests queued in llama-server\",\"region\":\"",
+       {
+        "Ref": "AWS::Region"
+       },
+       "\",\"annotations\":{\"alarms\":[\"",
+       {
+        "Fn::GetAtt": [
+         "RequestsQueuedAlarmB59AFDEB",
+         "Arn"
+        ]
+       },
+       "\"]},\"yAxis\":{}}}]}"
       ]
      ]
     },
@@ -4057,10 +4068,78 @@
     "aws:cdk:path": "LlmServingStack/Dashboard/Resource"
    }
   },
+  "AlertsTopic3414BE91": {
+   "Type": "AWS::SNS::Topic",
+   "Properties": {
+    "DisplayName": "INFO7375 LLM serving alerts"
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/AlertsTopic/Resource"
+   }
+  },
+  "AlertsTopicabhinavlakkimsettyfreshworkscomC076B81C": {
+   "Type": "AWS::SNS::Subscription",
+   "Properties": {
+    "Endpoint": "abhinav.lakkimsetty@freshworks.com",
+    "Protocol": "email",
+    "TopicArn": {
+     "Ref": "AlertsTopic3414BE91"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/AlertsTopic/abhinav.lakkimsetty@freshworks.com/Resource"
+   }
+  },
+  "RequestsQueuedAlarmB59AFDEB": {
+   "Type": "AWS::CloudWatch::Alarm",
+   "Properties": {
+    "AlarmActions": [
+     {
+      "Ref": "AlertsTopic3414BE91"
+     }
+    ],
+    "AlarmDescription": "More than 100 requests are queued in llama-server (every slot busy). Add slots or inference tasks, or check for a load test.",
+    "AlarmName": "info7375-llm-requests-queued",
+    "ComparisonOperator": "GreaterThanThreshold",
+    "DatapointsToAlarm": 1,
+    "EvaluationPeriods": 1,
+    "Metrics": [
+     {
+      "Id": "m1",
+      "Label": "requests queued in llama-server",
+      "MetricStat": {
+       "Metric": {
+        "Dimensions": [
+         {
+          "Name": "Service",
+          "Value": "gateway"
+         }
+        ],
+        "MetricName": "RequestsQueued",
+        "Namespace": "INFO7375/LLM"
+       },
+       "Period": 60,
+       "Stat": "Maximum"
+      },
+      "ReturnData": true
+     }
+    ],
+    "OKActions": [
+     {
+      "Ref": "AlertsTopic3414BE91"
+     }
+    ],
+    "Threshold": 100,
+    "TreatMissingData": "notBreaching"
+   },
+   "Metadata": {
+    "aws:cdk:path": "LlmServingStack/RequestsQueuedAlarm/Resource"
+   }
+  },
   "CDKMetadata": {
    "Type": "AWS::CDK::Metadata",
    "Properties": {
-    "Analytics": "v2:deflate64:H4sIAAAAAAAA/5VU247jNgz9lp1njbadWWAXfcsk2W2AbNdN0nkpioCRGUcbWXJ1ydQw/O+l5EucmbZAn3x4RFIifcgH/vDxE//hHby4e5Gf75U88GbrQZwZUfsGxQNvnivB5kf9nM1ZFg5Kim04aPSRu6KNCR53cFB45a/czDkjJHhp9OgcwXKVxc8v4L+AxxeoWWblheA18Up7tIQHh+4lvTXz9NZTidqznqHHLnVeGal97zqaWxTBSl9/sSZU6ZX/Sax0YdE5toagxWmHZaWge/Vb5iZwmeJahsLxZq6CowKi01s4hwoEhWXWXGSOdtImx5biYQfuvMCj1HLo3GvGaA9So51wM1e8zpuufM1R/i3aixR9BR38DLaA+Ndu7unZ3qll7pE3T0Gc0T+BQ9bBmKZDvzd3pfxL6ruf7qbKipKiyHTkeOc6C94sUKHHb4fvKLy7a//o82WGtFZfs3b2/8jdBZCcPUaJxNQtk1DyZmM6nabv9Z4rWmnnQQukbh2lwvgz7R6cQ+/4wlByuyqhiLqmuumMb7AyTnpj69QRZQr6+WtTjNoacMuASnYClNQFb2L9284YXd9wa3lEUQuFPxtzTsmmRMsUlIccePOZdDkoZYoztKV0rrfWUKN9RpvsLV1C3TdX/+WFerU1wQr8ClVF52lS37CkAup0Q5PqhJXVcNeNvTOVTMsjAeqiAuelUAbyAyhqMOW50IqZVRV1Pgl/TWdP6azT7Y099ZM0Qbr3GfDkfEeSpa0x9HRq/kOWTegEMbVbRg8N+dHSkPFmQSdWHkKqa/v4zcpC6pkQNOpxCq1RMf5f6GlwnJ59k2OlTB1l2Yt1MRKs11kSFz3CFDSFhje/ObSZ6RKOeAALU9IimB71zGDOlcRuJ94yLctrDaXJafOP+zuB8XfRikXe7wi0KpYWKWYq1A7BipPrFgN1aXxGh6jYP0kkvwYMKXECfWNfwIsThYA7HQzYPEUNRtuyDbqkN5YaQWNc9FrMwEKJaZXSGjXl6BgnesDdTOxVFPuetoNQks9eHBWd9P8qdNiKaXjjfwy+CtSbrPYno98/8h8/8I/vvjsp723QXpbIN933b2kXCCpDBwAA"
+    "Analytics": "v2:deflate64:H4sIAAAAAAAA/5VU247bNhD9luwzl2l3AyTom9d2UgNOo9ruvhSFMabGMmOKVHnxVhD07x1SF8u7bYE+8czhzJAcnpkH/vDxE//hHby4e5Gf75U88GbrQZwZUfsGxQNvnivB5kf9nM1ZFg5Kim04aPSRu6KNCR53cFB45a/czDkjJHhp9OgcwXKVxeUX8F/A4wvULLPyQvCaeKU9WsKDQ3eT3pp5uuupRO1Zz9BllzqvjNS+dx3NLYpgpa+/WBOqdMv/JFa6sOgcW0PQ4rTDslLQ3fotcxO4THEtQ+F4M1fB0QOi01s4hwoEhWXWXGSOdlImx5biYQfuvMCj1HKo3GvGaA9So51wM1e8zpuOfM1R/i3aixT9Czr4GWwB8dduzunZ3qll7pE3T0Gc0T+BQ9bBmKZDvzd3pfxL6ruf7qbKipKiyLTleOc6C94sUKHHb4fvKLy7a//o82WGtFZfs3b2/8jdBZCcPUaJxNQtk1DyZmM6nab1es4VrbTzoAVStY5SYfxMuwfn0Du+MJTcrkoooq7p3bTHN1gZJ72xdaqIMgV9/toUo7YG3DKgJzsBSuqCN/H9284YXd9wa3lEUQuFPxtzTsmmRMsUlIccePOZdDkoZYoztKV0rrfWUKN9RpvsLR1C1TdX/+WFarU1wQr8ClVF+6lT37CkAqp0Q53qhJXVcNaNvTOVTMMjAaqiAuelUAbyAygqMOW50IiZVRVVPgl/TXtPaa/T7Y099ZPUQbr3GfBkf0eSpakx1HRq/kOWTegEMbVbRhcN+dFSk/FmQTtWHkJ61/bxm5WF1DMhqNVjF1qjYvy/0NPg2D37JsdKmTrKshfrYiRYr7MkLrqEKagLDW9+c2gz0yUc8QAWpqRBMN3qmcGcK4ndTLxlWpbXGkqT0+Qf53cC43fRiEXezwi0Kj4tUsxUqB2CFSfXDQaq0niNDtFj/ySR/BowpMQJ9IV9AS9OFALudDBg8xQ1GjMFtkzdEEHbsg26JD+W6kJdXfTSzMBCiWmy0lQ15egYG3zAXYvsVdT+noaFUJLPXhzVILXDq9BhSKZejt8afBWoVFntT0a/f+Q/fuAf3313Ut7boL0skW+69W/eM6xWUgcAAA=="
    },
    "Metadata": {
     "aws:cdk:path": "LlmServingStack/CDKMetadata/Default"
@@ -4151,6 +4230,11 @@
       }
      ]
     ]
+   }
+  },
+  "AlertsTopicArn": {
+   "Value": {
+    "Ref": "AlertsTopic3414BE91"
    }
   },
   "SearchIndexerName": {
